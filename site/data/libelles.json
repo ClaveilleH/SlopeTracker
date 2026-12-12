@@ -1,0 +1,20 @@
+{
+ "_note": "Libellés posés en couche SVG sur le fond simplifié. Coordonnées en pixels du plan (2048x1448), ancre = centre du texte.",
+ "libelles": [
+  {"texte": "LAS DONNAS", "type": "secteur", "x": 497, "y": 342},
+  {"texte": "SAUMA LONGUE", "type": "secteur", "x": 1258, "y": 294},
+  {"texte": "DEMANDOLS", "type": "secteur", "x": 1794, "y": 530},
+  {"texte": "LIEUSON", "type": "secteur", "x": 1474, "y": 857},
+  {"texte": "Mont Mounier", "alt": "2818 m", "type": "sommet", "x": 185, "y": 247},
+  {"texte": "Las Donnas", "alt": "2474 m", "type": "sommet", "x": 691, "y": 222},
+  {"texte": "Cime de Chavalet", "alt": "2453 m", "type": "sommet", "x": 1059, "y": 277},
+  {"texte": "Mont Rougnous", "alt": "2668 m", "type": "sommet", "x": 1207, "y": 169},
+  {"texte": "Mont Riounet", "alt": "2537 m", "type": "sommet", "x": 1525, "y": 218},
+  {"texte": "Cime du Bouchiet", "alt": "2202 m", "type": "sommet", "x": 1537, "y": 334},
+  {"texte": "Cime de Bercha", "alt": "2274 m", "type": "sommet", "x": 1306, "y": 683},
+  {"texte": "Col du Bainon", "alt": "2014 m", "type": "sommet", "x": 80, "y": 594},
+  {"texte": "Cime de la Pinatelle", "type": "sommet", "x": 1517, "y": 1054},
+  {"texte": "Auron 1600", "type": "lieu", "x": 462, "y": 990},
+  {"texte": "Saint-Étienne-de-Tinée 1150", "type": "lieu", "x": 1235, "y": 1413}
+ ]
+}

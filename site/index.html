@@ -28,9 +28,11 @@
   <section class="carte-wrap" aria-label="Carte des pistes">
     <div id="carte" class="carte" tabindex="0">
       <div id="scene" class="scene">
-        <img id="plan" src="assets/plan.jpg" alt="Plan des pistes d'Auron" width="2048" height="1448" draggable="false">
+        <img id="plan" src="assets/fond.webp" alt="Relief simplifié du domaine skiable d'Auron" width="2048" height="1448" draggable="false">
+        <div id="cache-legende" class="cache-legende" hidden></div>
         <svg id="svg" viewBox="0 0 2048 1448" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
+      <button id="b-fond" class="b-fond" type="button" aria-pressed="false" title="Basculer entre le fond simplifié et le plan officiel">Plan officiel</button>
       <div class="zoom-btns">
         <button id="z-plus" aria-label="Zoom avant">+</button>
         <button id="z-moins" aria-label="Zoom arrière">−</button>
@@ -38,6 +40,7 @@
       </div>
       <div id="info" class="info" hidden></div>
     </div>
+    <p class="lien-jour"><a href="data/carte-du-jour.png" target="_blank" rel="noopener">Image du jour</a> : la carte d'aujourd'hui en une image à partager.</p>
     <p class="aide">Molette ou pincer pour zoomer, glisser pour déplacer, toucher une piste pour les détails.</p>
   </section>
 

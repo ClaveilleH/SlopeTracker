@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBulletin } from './parse.mjs';
+import { renderCarte } from './render-carte.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PAGE_URL = 'https://hiver.auron.com/bulletin-des-pistes/';
@@ -130,6 +131,14 @@ async function main() {
     log(`bulletin.json écrit : ${OUT_DIR} (PNG : ${archive}.png)`);
     log(`Bulletin du ${bulletin.date_bulletin} : ${bulletin.resume.pistes_ouvertes} pistes et ${bulletin.resume.remontees_ouvertes} remontées ouvertes`);
     for (const w of bulletin.avertissements) log('AVERTISSEMENT', w);
+
+    // Image du jour : un échec du rendu ne doit jamais faire échouer la collecte.
+    try {
+      const f = await renderCarte({ outDir: OUT_DIR, browser });
+      log('Image du jour écrite :', f[0]);
+    } catch (e) {
+      log('AVERTISSEMENT rendu de la carte du jour échoué :', e && e.message ? e.message : e);
+    }
 
     const inconnus = [...Object.values(bulletin.pistes), ...Object.values(bulletin.remontees)].filter((x) => x.etat === 'inconnu').length;
     if (!fromSvg && bulletin.date_bulletin !== today) {

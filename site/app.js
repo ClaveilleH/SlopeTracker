@@ -6,7 +6,7 @@
   const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
-  const S = { ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
+  const S = { libelles: [], planOfficiel: false, ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
   const view = { k: 1, x: 0, y: 0, fit: 1 };
 
   const getJSON = async (url) => {
@@ -76,11 +76,13 @@
   function dessiner() {
     const svg = $("svg");
     svg.innerHTML = "";
-    const gP = mk("g"), gR = mk("g"), gH = mk("g");
-    svg.append(gP, gR, gH);
+    const gF = mk("g"), gFR = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g"), gH = mk("g");
+    svg.append(gF, gFR, gL, gP, gR, gH);
+    dessinerLibelles(gL);
     const vis = (i) => !S.ouvertesSeulement || i.etat === "ouverte";
     const ordre = (a, b) => rang(a) - rang(b);
     function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
+    // fermées/inconnues d'abord (dessous), ouvertes ensuite (dessus) ; remontées ouvertes tout en haut
     for (const it of S.items.slice().sort(ordre)) {
       if (it.points.length < 2) continue;
       const d = "M" + it.points.map((p) => p[0] + " " + p[1]).join("L");
@@ -91,13 +93,26 @@
       const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
       const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
       g.append(halo, tr);
+      if (it.kind === "rm" && it.etat === "ouverte") g.append(mk("path", { d, class: "pylones" }));
       g.dataset.id = it.id;
-      (it.kind === "rm" ? gR : gP).append(g);
+      (it.kind === "rm" ? gR : it.etat === "ouverte" ? gP : gF).append(g);
       const hit = mk("path", { d, class: "hit" });
       hit.dataset.id = it.id;
       gH.append(hit);
     }
     appliquerSel();
+  }
+  function dessinerLibelles(g) {
+    for (const l of S.libelles) {
+      const t = mk("text", { x: l.x, y: l.y, class: "lib lib-" + l.type });
+      if (l.alt) {
+        const a = mk("tspan", { x: l.x, dy: "0" }); a.textContent = l.texte;
+        const b = mk("tspan", { x: l.x, dy: "1.15em", class: "alt" }); b.textContent = l.alt;
+        t.append(a, b);
+        t.setAttribute("y", l.y - 4);
+      } else t.textContent = l.texte;
+      g.append(t);
+    }
   }
   function mk(t, a) { const e = document.createElementNS(NS, t); for (const k in a || {}) e.setAttribute(k, a[k]); return e; }
   function appliquerSel() {
@@ -202,6 +217,7 @@
     const sc = view.fit * view.k;
     $("scene").style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + sc + ")";
     $("svg").style.setProperty("--u", String(1 / Math.max(sc, 0.0001)));
+    $("svg").classList.toggle("loin", sc < 0.3);
   }
   function limiter() {
     const c = $("carte"), cw = c.clientWidth, ch = c.clientHeight, sc = view.fit * view.k;
@@ -243,7 +259,7 @@
     const loc = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 
     c.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".zoom-btns")) return;
+      if (e.target.closest(".zoom-btns, .b-fond")) return;
       c.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, loc(e));
       deplace = 0; dernier = e.target;
@@ -306,15 +322,37 @@
     if (id) montrerInfo(id, false); else cacherInfo();
   }
 
+  // ---------- fond simplifié / plan officiel ----------
+  function majFond() {
+    const off = S.planOfficiel;
+    $("plan").src = off ? "assets/plan.jpg" : "assets/fond.webp";
+    $("plan").alt = off ? "Plan officiel des pistes d'Auron" : "Relief simplifié du domaine skiable d'Auron";
+    $("b-fond").textContent = off ? "Fond simplifié" : "Plan officiel";
+    $("b-fond").setAttribute("aria-pressed", String(off));
+    $("carte").classList.toggle("plan-off", off);
+    $("cache-legende").hidden = !off;
+  }
+  function brancherFond() {
+    try { S.planOfficiel = localStorage.getItem("auron-fond") === "plan"; } catch (e) { /* ignoré */ }
+    $("b-fond").addEventListener("click", () => {
+      S.planOfficiel = !S.planOfficiel;
+      try { localStorage.setItem("auron-fond", S.planOfficiel ? "plan" : "simple"); } catch (e) { /* ignoré */ }
+      majFond();
+    });
+    majFond();
+  }
+
   // ---------- démarrage ----------
   async function init() {
     brancherCarte();
+    brancherFond();
     reset();
     $("plan").addEventListener("load", reset);
     $("f-ouvertes").addEventListener("change", (e) => { S.ouvertesSeulement = e.target.checked; dessiner(); liste(); });
     try {
       const [ref, tr, bu] = await Promise.all([getJSON("data/reference.json"), getJSON("data/traces.json"), chargerBulletin()]);
       S.ref = ref; S.bulletin = bu.b;
+      S.libelles = await getJSON("data/libelles.json").then((j) => j.libelles || []).catch(() => []);
       construire(ref, tr, bu.b);
       entete(bu.b, bu.exemple);
       dessiner(); liste();

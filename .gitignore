@@ -5,3 +5,5 @@ site/data/bulletin.json
 site/data/archive/
 # Config locale (alertes, chemins)
 deploy/collect.env
+work/
+site/data/carte-du-jour.png
