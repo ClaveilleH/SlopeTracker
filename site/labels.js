@@ -130,19 +130,21 @@
       if (!cs.length) cs.push({ x, y, r });
       return { x, y, angle: c.ang * 180 / Math.PI, cs };
     };
-    let best = null, premier = null;
-    for (const c of cands.slice(0, 8)) {
-      for (const d of [h, -h, 1.8 * h, -1.8 * h, 2.6 * h, -2.6 * h]) {
+    // Tous les candidats sont évalués : une collision coûte cher mais n'élimine pas (dernier recours = le moins mauvais).
+    let best = null;
+    for (const c of cands.slice(0, 16)) {
+      for (const d of [h, -h, 1.8 * h, -1.8 * h, 2.6 * h, -2.6 * h, 3.6 * h, -3.6 * h]) {
         const o = mk(c, d);
-        if (!premier) premier = o;
-        if (o.cs.some((a) => places.some((b) => heurte(a, b)))) continue;
-        let hits = 0;
-        for (const a of o.cs) for (const t of trOuv) if (t.id !== id && Math.hypot(a.x - t.x, a.y - t.y) < a.r * 0.9) hits++;
-        const cost = c.turn + 0.04 * hits + 0.1 * Math.abs(d) / h;
+        let coll = 0, hits = 0, own = 0;
+        for (const a of o.cs) {
+          if (places.some((b) => heurte(a, b))) coll++;
+          for (const t of trOuv) if (Math.hypot(a.x - t.x, a.y - t.y) < a.r * 0.9) { if (t.id !== id) hits++; else own++; }
+        }
+        const cost = c.turn + 0.15 * hits + 0.06 * own + 1.5 * coll + 0.25 * Math.abs(d) / h;
         if (!best || cost < best.cost) best = Object.assign(o, { cost });
       }
     }
-    return best || premier; // dernier recours : placé quand même
+    return best; // dernier recours : placé quand même (le moins mauvais)
   }
 
   /**
@@ -168,9 +170,11 @@
       for (const it of lot) {
         const pr = prep.get(it.id);
         const L = opts.measure(it.text, g, fs) * 1.06 + fs * 0.3;
-        if (L > pr.len) continue;
+        const ouv = g === 'piste-ouverte';
+        // Une piste ouverte n'est jamais écartée pour sa longueur : le repli ci-dessous la nomme quand même.
+        if (L > pr.len && !ouv) continue;
         let best = null;
-        for (const c of fenetres(pr, L, fs)) {
+        for (const c of L > pr.len ? [] : fenetres(pr, L, fs)) {
           const w = fenetrePoints(pr.P, c), cs = cercles(w, fs, off);
           if (cs.some((a) => places.some((b) => heurte(a, b)))) continue;
           let hits = 0;
@@ -180,9 +184,11 @@
         }
         if (!best && g === 'piste-ouverte') {
           // Repli : une piste ouverte a toujours son nom, en texte droit à côté du tracé.
-          const dr = droit(pr, Math.min(L, pr.len), L, fs, off, places, trOuv, it.id);
+          // Nom beaucoup plus long que le tracé : taille réduite (jusqu'à 70 %) pour qu'il dépasse peu.
+          const k = L > 1.3 * pr.len ? Math.max(0.7, 1.3 * pr.len / L) : 1, fr = fs * k, orr = off * k, Lr = L * k;
+          const dr = droit(pr, Math.min(Lr, pr.len), Lr, fr, orr, places, trOuv, it.id);
           places.push(...dr.cs);
-          res.push({ id: it.id, group: g, text: it.text, fs, off, couleur: it.couleur, droit: true, x: dr.x, y: dr.y, angle: dr.angle });
+          res.push({ id: it.id, group: g, text: it.text, fs: fr, off: orr, couleur: it.couleur, droit: true, x: dr.x, y: dr.y, angle: dr.angle });
           continue;
         }
         if (!best) continue;

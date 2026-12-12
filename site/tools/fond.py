@@ -133,19 +133,34 @@ for x0, y0, x1, y1 in [(740, 640, 790, 680), (1455, 590, 1550, 650), (1280, 1365
 lakes = cv2.morphologyEx(lakes, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 lakes = cv2.morphologyEx(lakes, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
 lakes = gb(lakes.astype(np.float32), 1.6)
-# villages : petits volumes clairs semés dans une emprise (pas de texte ni de toits détaillés)
+# villages : tache urbaine douce (emprise du plan officiel, contour flou, légèrement plus claire/chaude)
+# + quelques toits très légers posés sur une grille décalée (pas de semis aléatoire).
 rng = np.random.RandomState(7)
-vil = np.zeros((H, W), np.float32); vil_sh = np.zeros((H, W), np.float32)
-def village(poly, n, size):
+vil = np.zeros((H, W), np.float32)        # tache
+vil_r = np.zeros((H, W), np.float32)      # toits (clairs)
+vil_sh = np.zeros((H, W), np.float32)     # ombres des toits
+def village(poly, pas, rot):
     pm = np.zeros((H, W), np.uint8); cv2.fillPoly(pm, [np.array(poly, np.int32)], 1)
-    ys, xs = np.nonzero(pm)
-    for k in rng.choice(len(xs), n, replace=False):
-        x, y = xs[k], ys[k]; w_, h_ = rng.randint(size[0], size[1]), rng.randint(size[0] - 2, size[1] - 3)
-        cv2.rectangle(vil, (x, y), (x + w_, y + h_), 1, -1)
-        cv2.rectangle(vil_sh, (x + 2, y + 3), (x + w_ + 2, y + h_ + 3), 1, -1)
-village([(430, 925), (560, 915), (690, 925), (725, 950), (690, 972), (560, 978), (440, 972), (395, 950)], 45, (8, 13))   # Auron 1600
-village([(1195, 1340), (1260, 1325), (1325, 1340), (1330, 1380), (1260, 1392), (1200, 1380)], 28, (8, 13))         # Saint-Étienne
-vil_sh = gb(vil_sh, 1.5) * (1 - vil); vil = gb(vil, 0.8)
+    vil[:] = np.maximum(vil, gb(pm.astype(np.float32), 7))
+    inner = cv2.erode(pm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19)))
+    ys, xs = np.nonzero(inner)
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    c, sn = np.cos(rot), np.sin(rot)
+    for gy in np.arange(y0, y1, pas):
+        for gx in np.arange(x0, x1, pas * 1.25):
+            x = int(gx + rng.uniform(-pas * .3, pas * .3) + (gy // pas % 2) * pas * .6)
+            y = int(gy + rng.uniform(-pas * .3, pas * .3))
+            if not (0 <= y < H and 0 <= x < W and inner[y, x]) or rng.rand() < .35: continue
+            w_, h_ = rng.randint(6, 10), rng.randint(4, 7)
+            box = np.array([(-w_, -h_), (w_, -h_), (w_, h_), (-w_, h_)], np.float32) / 2
+            box = box @ np.array([[c, sn], [-sn, c]], np.float32) + (x, y)
+            cv2.fillPoly(vil_r, [np.round(box).astype(np.int32)], 1.0)
+            cv2.fillPoly(vil_sh, [np.round(box + (1.5, 2.5)).astype(np.int32)], 1.0)
+village([(393, 950), (440, 940), (500, 925), (530, 905), (600, 898), (660, 898), (695, 915), (715, 945), (695, 968),
+         (650, 975), (595, 975), (540, 968), (490, 966), (440, 968), (396, 966)], 17, -0.12)    # Auron 1600
+village([(1140, 1327), (1177, 1310), (1215, 1317), (1247, 1340), (1268, 1362), (1272, 1380), (1240, 1392),
+         (1202, 1395), (1170, 1388), (1140, 1366)], 17, 0.18)                                  # Saint-Étienne
+vil_sh = gb(vil_sh, 1.0) * (1 - vil_r); vil_r = gb(vil_r, 0.7)
 
 def fabriquer(P):
     # --- 3. relief : lissage qui garde crêtes et arêtes, élimine la texture des arbres ---
@@ -222,8 +237,10 @@ def fabriquer(P):
     yy = np.arange(H, dtype=np.float32)[:, None]
     fade = sstep(yy, P['f0'], H) * P['fmax']
     base = base * (1 - fade[..., None]) + np.array(P['bot'], np.float32) * fade[..., None]
-    base = base * (1 - 0.30 * vil_sh[..., None]) + np.array((92, 104, 124), np.float32) * 0.30 * vil_sh[..., None]
-    base = base * (1 - vil[..., None]) + np.array((252, 250, 244), np.float32) * vil[..., None]
+    # villages : tache chaude diffuse, puis toits très légers
+    base = base * (1 - 0.55 * vil[..., None]) + np.array((246, 242, 236), np.float32) * 0.55 * vil[..., None]
+    base = base * (1 - 0.22 * vil_sh[..., None]) + np.array((108, 120, 144), np.float32) * 0.22 * vil_sh[..., None]
+    base = base * (1 - 0.55 * vil_r[..., None]) + np.array((253, 251, 247), np.float32) * 0.55 * vil_r[..., None]
     # léger grain unique (évite les aplats numériques, aide la compression)
     base = base + np.random.RandomState(1).normal(0, 0.8, (H, W, 1)).astype(np.float32)
     return np.clip(base[..., ::-1], 0, 255).astype(np.uint8)
