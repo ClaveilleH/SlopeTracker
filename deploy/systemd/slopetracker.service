@@ -1,0 +1,10 @@
+[Unit]
+Description=SlopeTracker : collecte du bulletin des pistes d'Auron
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hugo
+ExecStart=/home/hugo/Perso/SlopeTracker/deploy/tick.sh
+TimeoutStartSec=600

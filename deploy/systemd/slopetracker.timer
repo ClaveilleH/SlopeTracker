@@ -1,0 +1,11 @@
+[Unit]
+Description=SlopeTracker : collecte à 7h30, 8h30 et 10h00 (heure de Paris)
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Europe/Paris
+OnCalendar=*-*-* 08:30:00 Europe/Paris
+OnCalendar=*-*-* 10:00:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target

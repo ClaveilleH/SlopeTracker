@@ -84,12 +84,18 @@ chmod 600 /opt/siteAuron/deploy/collect.env
 # 3. Test manuel
 /opt/siteAuron/deploy/collect.sh; echo "code=$?"
 
-# 4. Cron (voir deploy/crontab.example) et nginx (voir deploy/nginx.example.conf)
-crontab -e
+# 4. Planification (timer systemd, fuseau Europe/Paris) — adapter User et chemins dans le .service
+sudo cp /opt/siteAuron/deploy/systemd/slopetracker.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now slopetracker.timer
+
+# 5. Site : derrière Traefik (deploy/docker-compose.example.yml + nginx.docker.conf)
+#    ou nginx classique (deploy/nginx.example.conf)
 ```
 
-Le cron lance la collecte à 7h30 (heure de Paris) et la relance à 8h30 et 10h00 si le bulletin du jour n'était
-pas encore publié. Les alertes « bulletin pas à jour » ne partent qu'au dernier essai ; les erreurs techniques
+Le timer lance `deploy/tick.sh` à 7h30, 8h30 et 10h00 (heure de Paris, changements d'heure compris) : la
+collecte n'est relancée que si elle n'a pas encore réussi dans la journée. Avec un cron qui gère `CRON_TZ`
+(cronie), `deploy/crontab.example` fait la même chose. Chaque collecte supprime les images des jours
+précédents dans `site/data/archive/` (les JSON d'historique restent). Les alertes « bulletin pas à jour » ne partent qu'au dernier essai ; les erreurs techniques
 alertent à chaque fois.
 
 ### Variables de configuration
