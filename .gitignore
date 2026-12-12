@@ -2,6 +2,8 @@ node_modules/
 *.log
 # Généré chaque jour par le collecteur sur le VPS
 site/data/bulletin.json
+site/data/isola-2000/bulletin.json
+site/data/isola-2000/.bulletin-*/
 site/data/archive/
 # Config locale (alertes, chemins)
 deploy/collect.env

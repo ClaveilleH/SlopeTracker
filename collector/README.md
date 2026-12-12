@@ -1,4 +1,6 @@
-# Collecteur du bulletin des pistes d'Auron
+# Collecteurs SlopeTracker
+
+## Auron
 
 Charge https://hiver.auron.com/bulletin-des-pistes/ avec Chromium (Playwright), récupère la page SVG
 Calaméo, la rend en PNG 2262x3200 et en extrait l'état de chaque piste/remontée
@@ -49,3 +51,15 @@ L'URL du webhook est masquée dans les logs. Code de sortie non nul en cas d'éc
 
 `deploy/collect.sh` lance `discord.mjs` après une collecte de code 0 si `AURON_DISCORD_WEBHOOK` est défini ;
 un échec est journalisé et alerté via `AURON_ALERT_CMD` sans changer le code de sortie.
+
+## Isola 2000
+
+`npm run collect:isola` télécharge le JPEG original du bulletin prévisionnel. Tesseract 5 et les données
+`eng` sont nécessaires pour lire la date, la neige, les lignes et les compteurs. Après validation, la
+collecte écrit `../site/data/isola-2000/bulletin.json`. `ISOLA_OUT_DIR` permet de choisir un autre dossier.
+`deploy/tick.sh isola` utilise `--skip-current` pour passer les tentatives restantes après une collecte
+réussie le même jour à Paris. [Bulletin officiel](https://isola2000.com/bulletin-pistes/)
+
+`npm run --silent collect:isola -- --from-image /chemin/bulletin.jpg` rejoue un JPEG local et affiche
+un JSON marqué comme exemple. Pour tester la lecture réelle avec la suite, renseigner
+`ISOLA_TEST_IMAGE` avec le chemin du [JPEG du 12 décembre 2026](https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg).

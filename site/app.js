@@ -3,10 +3,14 @@
   const NS = "http://www.w3.org/2000/svg";
   const W = 2048, H = 1448;
   const $ = (id) => document.getElementById(id);
+  const isola = new URLSearchParams(location.search).get("station") === "isola-2000";
+  const station = isola ? "isola-2000" : "auron";
+  const nomStation = isola ? "Isola 2000" : "Auron";
+  const donnees = isola ? "data/isola-2000/" : "data/";
   const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
-  const S = { libelles: [], nomsPistes: {}, cleLib: "", libellesPistes: [], planOfficiel: false, ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
+  const S = { libelles: [], nomsPistes: {}, cleLib: "", contexte: [], planOfficiel: false, ref: null, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
   const view = { k: 1, x: 0, y: 0, fit: 1 };
 
   const getJSON = async (url) => {
@@ -16,9 +20,9 @@
   };
 
   async function chargerBulletin() {
-    try { return { b: await getJSON("data/bulletin.json"), exemple: false }; }
+    try { return { b: await getJSON(donnees + "bulletin.json"), exemple: false }; }
     catch (e) {
-      try { return { b: await getJSON("data/bulletin.exemple.json"), exemple: true }; }
+      try { return { b: await getJSON(donnees + "bulletin.exemple.json"), exemple: true }; }
       catch (e2) { return { b: null, exemple: false }; }
     }
   }
@@ -33,15 +37,16 @@
 
   // ---------- données ----------
   function construire(ref, tr, b) {
-    const pts = {};
-    for (const t of (tr.traces || tr)) pts[t.id] = t.points || [];
+    const segments = {};
+    for (const t of (tr.traces || tr)) segments[t.id] = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
+    S.contexte = tr.contexte || [];
     S.items = [];
     const etat = (kind, id) => {
       const e = b && b[kind] && b[kind][id];
       return e || { etat: "inconnu" };
     };
-    for (const p of ref.pistes) S.items.push({ ...p, kind: "piste", points: pts[p.id] || [], ...etatDe(etat("pistes", p.id)) });
-    for (const r of ref.remontees) S.items.push({ ...r, kind: "rm", couleur: null, points: pts[r.id] || [], ...etatDe(etat("remontees", r.id)) });
+    for (const p of ref.pistes) S.items.push({ ...p, kind: "piste", segments: segments[p.id] || [], ...etatDe(etat("pistes", p.id)) });
+    for (const r of ref.remontees) S.items.push({ ...r, kind: "rm", couleur: null, segments: segments[r.id] || [], ...etatDe(etat("remontees", r.id)) });
     S.byId = Object.fromEntries(S.items.map((i) => [i.id, i]));
   }
   const etatDe = (e) => ({ etat: e.etat || "inconnu", horaires: e.horaires || "" });
@@ -56,9 +61,12 @@
       alerte.classList.add("erreur");
     } else {
       const jour = aujourdhuiParis();
-      $("date-bulletin").textContent = "Bulletin du " + (b.date_bulletin ? fmtDate(b.date_bulletin) : (b.libelle_date || "?"));
-      if (b.date_bulletin !== jour) msgs.push("Attention : ce bulletin date du " + fmtDate(b.date_bulletin) + ", il n'est pas celui d'aujourd'hui (" + fmtDate(jour) + "). Vérifiez sur le site officiel.");
-      if (exemple) msgs.push("Données d'exemple (bulletin.json absent).");
+      const date = b.date_bulletin && fmtDate(b.date_bulletin);
+      $("date-bulletin").textContent = (isola ? "Bulletin prévisionnel du " : "Bulletin du ") + (date || b.libelle_date || "jour inconnu");
+      if (!date) msgs.push("La date du bulletin est inconnue.");
+      else if (b.date_bulletin < jour) msgs.push("Bulletin périmé, daté du " + date + ". Vérifiez les ouvertures sur le site officiel.");
+      else if (b.date_bulletin > jour) msgs.push("Ce bulletin concerne le " + date + ". Vérifiez les ouvertures du jour sur le site officiel.");
+      if (exemple || b.exemple) msgs.push("Données d’exemple.");
     }
     alerte.hidden = !msgs.length;
     alerte.innerHTML = "";
@@ -73,12 +81,16 @@
   }
 
   // ---------- SVG ----------
+  const chemin = (points) => "M" + points.map((p) => p.join(" ")).join("L");
+
   function dessiner() {
     const svg = $("svg");
     svg.innerHTML = "";
-    const gF = mk("g"), gFR = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g"), gH = mk("g");
+    const gC = mk("g", { class: "contexte" });
+    const gF = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g"), gH = mk("g");
     const gN = mk("g", { id: "noms-pistes", class: "noms-pistes" });
-    svg.append(gF, gFR, gL, gP, gR, gN, gH);
+    svg.append(gC, gF, gL, gP, gR, gN, gH);
+    for (const it of S.contexte) gC.append(mk("path", { d: chemin(it.points), class: it.type }));
     dessinerLibelles(gL);
     S.cleLib = "";
     const vis = (i) => !S.ouvertesSeulement || i.etat === "ouverte";
@@ -86,12 +98,11 @@
     function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
     // fermées/inconnues d'abord (dessous), ouvertes ensuite (dessus) ; remontées ouvertes tout en haut
     for (const it of S.items.slice().sort(ordre)) {
-      if (it.points.length < 2) continue;
-      const d = "M" + it.points.map((p) => p[0] + " " + p[1]).join("L");
+      if (!it.segments.length || !vis(it)) continue;
+      const d = it.segments.map(chemin).join(" ");
       const cls = it.kind === "rm" ? "rm" : "piste";
       const etat = it.etat === "ouverte" ? "" : it.etat === "fermee" ? "ferme" : "inconnu";
-      const g = mk("g", { class: "masque-" + (vis(it) ? "non" : "oui") });
-      if (!vis(it)) continue;
+      const g = mk("g");
       const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
       const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
       g.append(halo, tr);
@@ -126,11 +137,12 @@
     const tous = sc >= 0.8, rmOuv = sc >= 0.45, px = sc < 0.3 ? 8.5 : 11.5;
     const items = [];
     for (const it of S.items) {
-      if (it.points.length < 2 || (S.ouvertesSeulement && it.etat !== "ouverte")) continue;
+      const [points] = it.segments;
+      if (!points || (S.ouvertesSeulement && it.etat !== "ouverte")) continue;
       const ouv = it.etat === "ouverte";
       if (!ouv && !tous) continue;
       if (it.kind === "rm" && !rmOuv) continue;
-      items.push({ id: it.id, group: (it.kind === "rm" ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"), points: it.points,
+      items.push({ id: it.id, group: (it.kind === "rm" ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"), points,
         text: S.nomsPistes[it.id] || titre(it.nom), couleur: it.kind === "rm" ? "rm" : it.couleur });
     }
     const u = 1 / sc;
@@ -194,7 +206,7 @@
     parts.push("secteur " + it.secteur);
     if (it.kind === "rm" && it.horaires) parts.push("horaires " + it.horaires);
     if (it.note) parts.push(it.note);
-    if (!it.points.length) parts.push("tracé non disponible sur la carte");
+    if (!it.segments.length) parts.push("tracé non disponible sur la carte");
     l2.textContent = parts.join(" · ");
     t.append(l1, l2);
     return t;
@@ -257,11 +269,11 @@
           if (it.kind === "piste") bits.push(COULEURS[it.couleur]);
           if (it.horaires) bits.push(it.horaires);
           sm2.textContent = bits.join(" · ");
-          if (!it.points.length) { const s = document.createElement("span"); s.className = "sans"; s.textContent = (bits.length ? " · " : "") + "pas sur la carte"; sm2.append(s); }
-          if (bits.length || !it.points.length) nm.append(sm2);
+          if (!it.segments.length) { const s = document.createElement("span"); s.className = "sans"; s.textContent = (bits.length ? " · " : "") + "pas sur la carte"; sm2.append(s); }
+          if (bits.length || !it.segments.length) nm.append(sm2);
           const b = document.createElement("span"); b.className = "badge " + it.etat; b.textContent = ETATS[it.etat];
           li.append(dot, nm, b);
-          li.addEventListener("click", () => { choisir(it.id, true); if (it.points.length) $("carte").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+          li.addEventListener("click", () => { choisir(it.id, true); if (it.segments.length) $("carte").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
           ul.append(li);
         }
         d.append(h, ul);
@@ -301,8 +313,9 @@
     limiter(); appliquerVue();
   }
   function centrerSur(it) {
-    if (!it || !it.points.length) return;
-    const xs = it.points.map((p) => p[0]), ys = it.points.map((p) => p[1]);
+    if (!it || !it.segments.length) return;
+    const points = it.segments.flat();
+    const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const c = $("carte");
     const k = Math.min(4, Math.max(1.5, Math.min(c.clientWidth / ((x1 - x0 + 200) * view.fit), c.clientHeight / ((y1 - y0 + 200) * view.fit))));
@@ -394,6 +407,8 @@
     $("cache-legende").hidden = !off;
   }
   function brancherFond() {
+    $("plan").hidden = false;
+    $("b-fond").hidden = false;
     try { S.planOfficiel = localStorage.getItem("auron-fond") === "plan"; } catch (e) { /* ignoré */ }
     $("b-fond").addEventListener("click", () => {
       S.planOfficiel = !S.planOfficiel;
@@ -405,19 +420,43 @@
 
   // ---------- démarrage ----------
   async function init() {
+    document.title = "Pistes ouvertes à " + nomStation + " aujourd'hui";
+    $("nom-station").textContent = nomStation;
+    document.querySelectorAll(".stations a").forEach((a) => {
+      if (a.dataset.station === station) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    document.querySelectorAll("[data-pour-station]").forEach((el) => { el.hidden = el.dataset.pourStation !== station; });
     brancherCarte();
-    brancherFond();
+    if (isola) $("carte").classList.add("isola");
+    else {
+      $("plan").addEventListener("load", reset);
+      brancherFond();
+    }
     reset();
-    $("plan").addEventListener("load", reset);
-    $("f-ouvertes").addEventListener("change", (e) => { S.ouvertesSeulement = e.target.checked; dessiner(); liste(); });
+    const filtre = $("f-ouvertes");
+    filtre.addEventListener("change", () => {
+      S.ouvertesSeulement = filtre.checked;
+      if (S.ouvertesSeulement && S.byId[S.sel]?.etat !== "ouverte") {
+        S.sel = null;
+        $("info").hidden = true;
+      }
+      dessiner(); liste();
+    });
     try {
-      const [ref, tr, bu] = await Promise.all([getJSON("data/reference.json"), getJSON("data/traces.json"), chargerBulletin()]);
+      const [ref, tr, bu, labs, noms] = await Promise.all([
+        getJSON(donnees + "reference.json"), getJSON(donnees + "traces.json"), chargerBulletin(),
+        getJSON(donnees + "libelles.json").catch(() => ({})),
+        isola ? {} : getJSON(donnees + "libelles-pistes.json").catch(() => ({})),
+      ]);
       S.ref = ref; S.bulletin = bu.b;
-      S.libelles = await getJSON("data/libelles.json").then((j) => j.libelles || []).catch(() => []);
-      S.nomsPistes = await getJSON("data/libelles-pistes.json").catch(() => ({}));
+      S.libelles = labs.libelles || [];
+      S.nomsPistes = noms;
+      S.ouvertesSeulement = filtre.checked;
       construire(ref, tr, bu.b);
       entete(bu.b, bu.exemple);
       dessiner(); liste();
+      filtre.disabled = false;
     } catch (err) {
       $("date-bulletin").textContent = "Erreur de chargement";
       $("alerte").hidden = false; $("alerte").classList.add("erreur"); $("alerte").textContent = String(err.message || err);

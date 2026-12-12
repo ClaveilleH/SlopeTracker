@@ -1,0 +1,10 @@
+[Unit]
+Description=SlopeTracker - collecte du bulletin prévisionnel d'Isola 2000
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hugo
+ExecStart=/opt/siteAuron/deploy/tick.sh isola
+TimeoutStartSec=120

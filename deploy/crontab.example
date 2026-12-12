@@ -6,3 +6,8 @@ CRON_TZ=Europe/Paris
 30 7  * * * AURON_NO_ALERT_CODES=2 /opt/siteAuron/deploy/collect.sh && touch /tmp/auron-$(date +\%F).ok
 30 8  * * * [ ! -f /tmp/auron-$(date +\%F).ok ] && AURON_NO_ALERT_CODES=2 /opt/siteAuron/deploy/collect.sh && touch /tmp/auron-$(date +\%F).ok
 0  10 * * * [ ! -f /tmp/auron-$(date +\%F).ok ] && /opt/siteAuron/deploy/collect.sh && touch /tmp/auron-$(date +\%F).ok
+
+# Isola 2000, collecte indépendante. tick.sh vérifie la date du JSON d'Isola.
+30 7  * * * /opt/siteAuron/deploy/tick.sh isola >> /opt/siteAuron/collector/collect-isola.log 2>&1
+30 8  * * * /opt/siteAuron/deploy/tick.sh isola >> /opt/siteAuron/collector/collect-isola.log 2>&1
+0  10 * * * /opt/siteAuron/deploy/tick.sh isola >> /opt/siteAuron/collector/collect-isola.log 2>&1
