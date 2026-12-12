@@ -105,3 +105,16 @@ svg{--u:1}
  .compteur{min-width:120px}
 }
 .loin .lib-secteur{font-size:calc(var(--u) * 8.5px);letter-spacing:.02em;stroke-width:calc(var(--u) * 2px)}
+
+/* noms des pistes le long des tracés (taille posée en ligne par app.js, constante à l'écran) */
+.noms-pistes{pointer-events:none}
+.np{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle;stroke:none}
+.np.np-halo{fill:#fff;stroke:#fff;stroke-opacity:.92;stroke-linejoin:round;stroke-linecap:round}
+.np-piste-ouverte{font-weight:700}
+.np-piste-ouverte.np-verte{fill:#0d6a2e}.np-piste-ouverte.np-bleue{fill:#0c4aa6}.np-piste-ouverte.np-rouge{fill:#b01212}.np-piste-ouverte.np-noire{fill:#000}.np-piste-ouverte.np-autre{fill:#6a2fb8}
+.np-piste-fermee{font-weight:500;fill:#6b7682;stroke-opacity:.75}
+.np-rm-ouverte,.np-rm-fermee{font-variant:small-caps;font-weight:600;letter-spacing:.06em}
+.np-rm-ouverte{fill:#33414f}
+.np-rm-fermee{fill:#7d8793;stroke-opacity:.7}
+.plan-off .noms-pistes{display:none}
+.np-halo.np-piste-fermee,.np-halo.np-rm-fermee{fill:#fff;opacity:.75}

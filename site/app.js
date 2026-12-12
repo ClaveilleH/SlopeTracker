@@ -6,7 +6,7 @@
   const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
-  const S = { libelles: [], planOfficiel: false, ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
+  const S = { libelles: [], nomsPistes: {}, cleLib: "", libellesPistes: [], planOfficiel: false, ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
   const view = { k: 1, x: 0, y: 0, fit: 1 };
 
   const getJSON = async (url) => {
@@ -77,8 +77,10 @@
     const svg = $("svg");
     svg.innerHTML = "";
     const gF = mk("g"), gFR = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g"), gH = mk("g");
-    svg.append(gF, gFR, gL, gP, gR, gH);
+    const gN = mk("g", { id: "noms-pistes", class: "noms-pistes" });
+    svg.append(gF, gFR, gL, gP, gR, gN, gH);
     dessinerLibelles(gL);
+    S.cleLib = "";
     const vis = (i) => !S.ouvertesSeulement || i.etat === "ouverte";
     const ordre = (a, b) => rang(a) - rang(b);
     function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
@@ -101,6 +103,64 @@
       gH.append(hit);
     }
     appliquerSel();
+    placerNoms();
+  }
+
+  // ---------- noms des pistes (le long des tracés, labels.js) ----------
+  const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  const ctxMesure = document.createElement("canvas").getContext("2d");
+  const POIDS = { "piste-ouverte": "700 ", "piste-fermee": "500 ", "rm-ouverte": "small-caps 600 ", "rm-fermee": "small-caps 500 " };
+  function mesurer(texte, g, fs) {
+    ctxMesure.font = POIDS[g] + fs + "px " + FONT;
+    return ctxMesure.measureText(texte).width + (g.startsWith("rm") ? texte.length * 0.06 * fs : 0);
+  }
+  /** Recalcule les noms quand le niveau de zoom (par paliers) ou le filtre change. */
+  function placerNoms() {
+    const gN = $("noms-pistes");
+    if (!gN || !S.items.length || !window.AuronLabels) return;
+    const sc = view.fit * view.k;
+    const cle = Math.round(Math.log(sc) / Math.log(1.2)) + "|" + S.ouvertesSeulement;
+    if (cle === S.cleLib) return;
+    S.cleLib = cle;
+    gN.replaceChildren();
+    const tous = sc >= 0.8, rmOuv = sc >= 0.45, px = sc < 0.3 ? 8.5 : 11.5;
+    const items = [];
+    for (const it of S.items) {
+      if (it.points.length < 2 || (S.ouvertesSeulement && it.etat !== "ouverte")) continue;
+      const ouv = it.etat === "ouverte";
+      if (!ouv && !tous) continue;
+      if (it.kind === "rm" && !rmOuv) continue;
+      items.push({ id: it.id, group: (it.kind === "rm" ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"), points: it.points,
+        text: S.nomsPistes[it.id] || titre(it.nom), couleur: it.kind === "rm" ? "rm" : it.couleur });
+    }
+    const u = 1 / sc;
+    const taille = (t) => sc >= 0.3 ? ({ secteur: 13, lieu: 12, sommet: 10.5 }[t] || 0) * u : t === "secteur" ? 8.5 * u : 0;
+    const res = window.AuronLabels.placer(items, {
+      fs: { "piste-ouverte": px * u, "rm-ouverte": (px - 1.5) * u, "piste-fermee": (px - 1.5) * u, "rm-fermee": (px - 2) * u },
+      off: { "piste-ouverte": 4.5 * u, "rm-ouverte": 4 * u, "piste-fermee": 3 * u, "rm-fermee": 3 * u },
+      measure: mesurer,
+      obstacles: window.AuronLabels.obstaclesTexte(S.libelles, taille),
+    });
+    const defs = mk("defs");
+    gN.append(defs);
+    for (const r of res) {
+      if (!r.droit) defs.append(mk("path", { id: "np-" + r.id, d: r.d }));
+      const st = "font-size:" + r.fs.toFixed(2) + "px;stroke-width:" + (r.fs * 0.32).toFixed(2) + "px";
+      // halo dans un <text> séparé, sous le texte : aucun halo ne recouvre une lettre voisine
+      for (const halo of [true, false]) {
+        const t = mk("text", { class: "np np-" + r.group + " np-" + r.couleur + (halo ? " np-halo" : ""), style: st });
+        if (r.droit) {
+          t.setAttribute("x", r.x.toFixed(2)); t.setAttribute("y", (r.y + r.fs * 0.32).toFixed(2));
+          t.setAttribute("transform", "rotate(" + r.angle.toFixed(2) + " " + r.x.toFixed(2) + " " + r.y.toFixed(2) + ")");
+          t.textContent = r.text;
+        } else {
+          const tp = mk("textPath", { href: "#np-" + r.id, startOffset: "50%", dy: (-r.off).toFixed(2) });
+          tp.textContent = r.text;
+          t.append(tp);
+        }
+        gN.append(t);
+      }
+    }
   }
   function dessinerLibelles(g) {
     for (const l of S.libelles) {
@@ -218,6 +278,7 @@
     $("scene").style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + sc + ")";
     $("svg").style.setProperty("--u", String(1 / Math.max(sc, 0.0001)));
     $("svg").classList.toggle("loin", sc < 0.3);
+    placerNoms();
   }
   function limiter() {
     const c = $("carte"), cw = c.clientWidth, ch = c.clientHeight, sc = view.fit * view.k;
@@ -353,6 +414,7 @@
       const [ref, tr, bu] = await Promise.all([getJSON("data/reference.json"), getJSON("data/traces.json"), chargerBulletin()]);
       S.ref = ref; S.bulletin = bu.b;
       S.libelles = await getJSON("data/libelles.json").then((j) => j.libelles || []).catch(() => []);
+      S.nomsPistes = await getJSON("data/libelles-pistes.json").catch(() => ({}));
       construire(ref, tr, bu.b);
       entete(bu.b, bu.exemple);
       dessiner(); liste();
