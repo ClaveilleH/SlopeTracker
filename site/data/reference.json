@@ -1,0 +1,465 @@
+{
+ "_note": "Liste de référence construite à partir du bulletin du 2026-12-12. 'nom' = libellé exact du bulletin. L'ordre = l'ordre des lignes dans le bulletin.",
+ "secteurs": [
+  "Las Donnas",
+  "Sauma Longue",
+  "Demandols",
+  "Lieuson"
+ ],
+ "pistes": [
+  {
+   "id": "les-nabines",
+   "nom": "LES NABINES",
+   "couleur": "verte",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "eterlou",
+   "nom": "ETERLOU",
+   "couleur": "verte",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "ubac",
+   "nom": "UBAC",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "les-vallons",
+   "nom": "LES VALLONS",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "les-pres",
+   "nom": "LES PRES",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "traversee-colombier",
+   "nom": "TRAVERSEE COLOMBIER",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "traversee-2000",
+   "nom": "TRAVERSEE 2000",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "traversee-ubac",
+   "nom": "TRAVERSEE UBAC",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "baudric",
+   "nom": "BAUDRIC",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "riou",
+   "nom": "RIOU",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "blainon",
+   "nom": "BLAINON",
+   "couleur": "bleue",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "colombier",
+   "nom": "COLOMBIER",
+   "couleur": "rouge",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "fausse-olympique",
+   "nom": "FAUSSE OLYMPIQUE",
+   "couleur": "rouge",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "ciavalet",
+   "nom": "CIAVALET",
+   "couleur": "rouge",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "les-melezes",
+   "nom": "LES MELEZES",
+   "couleur": "rouge",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "stade-2b",
+   "nom": "STADE 2B",
+   "couleur": "rouge",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "olympique",
+   "nom": "OLYMPIQUE",
+   "couleur": "noire",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "le-lucas",
+   "nom": "LE LUCAS",
+   "couleur": "noire",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "sous-les-cables",
+   "nom": "SOUS LES CABLES",
+   "couleur": "noire",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "la-combe-des-abris",
+   "nom": "LA COMBE DES ABRIS",
+   "couleur": "noire",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "espace-freeride",
+   "nom": "ESPACE FREERIDE",
+   "couleur": "noire",
+   "secteur": "Las Donnas",
+   "type": "piste"
+  },
+  {
+   "id": "parc-luges-nabines",
+   "nom": "Parc Luges (Nabines)",
+   "couleur": "autre",
+   "secteur": "Las Donnas",
+   "type": "luge"
+  },
+  {
+   "id": "ski-rando-blainon",
+   "nom": "Ski rando BLAINON",
+   "couleur": "autre",
+   "secteur": "Las Donnas",
+   "type": "ski-rando"
+  },
+  {
+   "id": "bouchiet",
+   "nom": "BOUCHIET",
+   "couleur": "bleue",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "champ-roulon",
+   "nom": "CHAMP ROULON",
+   "couleur": "bleue",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "la-familiale",
+   "nom": "LA FAMILIALE",
+   "couleur": "bleue",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "la-baisse",
+   "nom": "LA BAISSE",
+   "couleur": "bleue",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "haute-plane",
+   "nom": "HAUTE PLANE",
+   "couleur": "rouge",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "le-stade",
+   "nom": "LE STADE",
+   "couleur": "rouge",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "combe-armand",
+   "nom": "COMBE ARMAND",
+   "couleur": "rouge",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "bois-gaston",
+   "nom": "BOIS GASTON",
+   "couleur": "rouge",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "la-face",
+   "nom": "LA FACE",
+   "couleur": "noire",
+   "secteur": "Sauma Longue",
+   "type": "piste"
+  },
+  {
+   "id": "ski-rando-arete-bois-gaston",
+   "nom": "Ski rando ARETE BOIS GASTON",
+   "couleur": "autre",
+   "secteur": "Sauma Longue",
+   "type": "ski-rando"
+  },
+  {
+   "id": "les-alpages",
+   "nom": "LES ALPAGES",
+   "couleur": "bleue",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "les-courtils",
+   "nom": "LES COURTILS",
+   "couleur": "bleue",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "butieres",
+   "nom": "BUTIERES",
+   "couleur": "bleue",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "chalvet-haut",
+   "nom": "CHALVET HAUT",
+   "couleur": "rouge",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "la-coupe",
+   "nom": "LA COUPE",
+   "couleur": "rouge",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "riounet",
+   "nom": "RIOUNET",
+   "couleur": "rouge",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "le-fournet",
+   "nom": "LE FOURNET",
+   "couleur": "rouge",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "roche-igliere",
+   "nom": "ROCHE IGLIERE",
+   "couleur": "noire",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "mur-du-riounet",
+   "nom": "MUR DU RIOUNET",
+   "couleur": "noire",
+   "secteur": "Demandols",
+   "type": "piste"
+  },
+  {
+   "id": "ski-rando-butieres",
+   "nom": "Ski rando BUTIERES",
+   "couleur": "autre",
+   "secteur": "Demandols",
+   "type": "ski-rando"
+  },
+  {
+   "id": "telecorde",
+   "nom": "TELECORDE",
+   "couleur": "verte",
+   "secteur": "Lieuson",
+   "type": "piste"
+  },
+  {
+   "id": "gaudissart",
+   "nom": "GAUDISSART",
+   "couleur": "bleue",
+   "secteur": "Lieuson",
+   "type": "piste"
+  },
+  {
+   "id": "le-puy",
+   "nom": "LE PUY",
+   "couleur": "rouge",
+   "secteur": "Lieuson",
+   "type": "piste"
+  },
+  {
+   "id": "la-croix-rouge",
+   "nom": "LA CROIX",
+   "couleur": "rouge",
+   "secteur": "Lieuson",
+   "type": "piste"
+  },
+  {
+   "id": "la-croix-noire",
+   "nom": "LA CROIX",
+   "couleur": "noire",
+   "secteur": "Lieuson",
+   "type": "piste"
+  },
+  {
+   "id": "lieuson",
+   "nom": "LIEUSON",
+   "couleur": "noire",
+   "secteur": "Lieuson",
+   "type": "piste"
+  }
+ ],
+ "remontees": [
+  {
+   "id": "rm-teleriou",
+   "nom": "TELERIOU",
+   "type": "TPH",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-las-donnas",
+   "nom": "LAS DONNAS",
+   "type": "TPH",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-abris",
+   "nom": "ABRIS",
+   "type": "TS",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-blainon",
+   "nom": "BLAINON",
+   "type": "TS",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-nabines",
+   "nom": "NABINES",
+   "type": "TS",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-pres",
+   "nom": "PRES",
+   "type": "TS",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-eterlou",
+   "nom": "ETERLOU",
+   "type": "TK",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-ubac",
+   "nom": "UBAC",
+   "type": "TK",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-riou",
+   "nom": "RIOU",
+   "type": "TK",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-colombier",
+   "nom": "COLOMBIER",
+   "type": "TK",
+   "secteur": "Las Donnas"
+  },
+  {
+   "id": "rm-tapis",
+   "nom": "3 TAPIS",
+   "type": "TAPIS",
+   "secteur": "Las Donnas",
+   "note": "Réservés ESF"
+  },
+  {
+   "id": "rm-dome",
+   "nom": "DOME",
+   "type": "TS",
+   "secteur": "Sauma Longue"
+  },
+  {
+   "id": "rm-haute-plane",
+   "nom": "HAUTE PLANE",
+   "type": "TS",
+   "secteur": "Sauma Longue"
+  },
+  {
+   "id": "rm-chalvet",
+   "nom": "CHALVET",
+   "type": "TS",
+   "secteur": "Demandols"
+  },
+  {
+   "id": "rm-butieres",
+   "nom": "BUTIERES",
+   "type": "TS",
+   "secteur": "Demandols"
+  },
+  {
+   "id": "rm-pinatelle",
+   "nom": "PINATELLE",
+   "type": "TC",
+   "secteur": "Lieuson"
+  },
+  {
+   "id": "rm-gaudissart",
+   "nom": "GAUDISSART",
+   "type": "TC",
+   "secteur": "Lieuson"
+  },
+  {
+   "id": "rm-lieuson",
+   "nom": "LIEUSON",
+   "type": "TS",
+   "secteur": "Lieuson"
+  }
+ ]
+}

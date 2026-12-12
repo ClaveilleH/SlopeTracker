@@ -1,0 +1,7 @@
+node_modules/
+*.log
+# Généré chaque jour par le collecteur sur le VPS
+site/data/bulletin.json
+site/data/archive/
+# Config locale (alertes, chemins)
+deploy/collect.env

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Éditeur de tracés – Auron</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh;color:#16212e}
+#side{width:300px;display:flex;flex-direction:column;border-right:1px solid #ccd;background:#f6f8fb}
+#side header{padding:8px;border-bottom:1px solid #ccd}
+#side button{margin:2px 2px 2px 0;padding:5px 8px;cursor:pointer}
+#liste{flex:1;overflow:auto}
+#liste div{padding:4px 8px;cursor:pointer;display:flex;gap:6px;align-items:center;border-bottom:1px solid #e6eaf0}
+#liste div:hover{background:#e6f0ff}#liste div.sel{background:#ffe9a8;font-weight:600}
+#liste i{width:10px;height:10px;border-radius:50%;flex:none;border:1px solid #fff;box-shadow:0 0 0 1px #889}
+#liste small{margin-left:auto;color:#667}.vide small{color:#c33}
+#main{flex:1;overflow:auto;position:relative;background:#222}
+#wrap{position:relative;width:2048px;height:1448px;transform-origin:0 0}
+#wrap img{display:block;width:2048px;height:1448px;pointer-events:none;user-select:none}
+svg{position:absolute;left:0;top:0;width:2048px;height:1448px;cursor:crosshair}
+#bas{position:fixed;right:8px;bottom:8px;background:#fffd;padding:6px 10px;border-radius:6px;box-shadow:0 1px 5px #0006}
+textarea{width:100%;height:90px;font:11px monospace}
+</style></head><body>
+<div id="side">
+<header>
+<b id="titre">Sélectionner un id</b><br>
+<button id="undo">Supprimer dernier point</button>
+<button id="clear">Vider</button><br>
+<button id="copier">Copier le JSON</button>
+<button id="telecharger">Télécharger</button><br>
+<label>Zoom <input type="range" id="zoom" min="0.3" max="2.5" step="0.05" value="0.6"></label><br>
+<label><input type="checkbox" id="autres" checked> Montrer les autres tracés</label><br>
+<small>Clic = ajouter un point · glisser un point = le déplacer · clic droit sur un point = le supprimer · Suppr / Ctrl+Z = supprimer le dernier. Brouillon enregistré dans le navigateur.</small>
+</header>
+<div id="liste"></div>
+</div>
+<div id="main"><div id="wrap"><img id="plan" src="assets/plan.jpg"><svg id="svg" viewBox="0 0 2048 1448"></svg></div></div>
+<div id="bas"><span id="coord">x,y</span> · <button id="afficher">Afficher le JSON</button><textarea id="json" hidden></textarea></div>
+<script>
+const NS="http://www.w3.org/2000/svg",$=id=>document.getElementById(id);
+const COL={verte:"#1fa24a",bleue:"#1a73e8",rouge:"#e02424",noire:"#111",autre:"#a15cf0"};
+let ref,T={},sel=null,drag=null,zoom=0.6;
+const KEY="auron-traces-brouillon";
+const get=async u=>(await fetch(u,{cache:"no-store"})).json();
+(async()=>{
+  ref=await get("data/reference.json");
+  const tr=await get("data/traces.json");
+  for(const t of tr.traces||tr)T[t.id]=t.points;
+  const br=localStorage.getItem(KEY);
+  if(br&&confirm("Un brouillon non exporté existe dans ce navigateur. Le charger à la place de data/traces.json ?")){try{T=JSON.parse(br)}catch(e){}}
+  ref.all=[...ref.pistes.map(p=>({...p})),...ref.remontees.map(r=>({...r,couleur:"rm"}))];
+  ref.all.forEach(i=>{if(!T[i.id])T[i.id]=[]});
+  maj();setZoom(0.6);
+})();
+function setZoom(z){zoom=z;$("wrap").style.transform=`scale(${z})`;$("wrap").style.marginRight=`${2048*(z-1)}px`;$("wrap").style.marginBottom=`${1448*(z-1)}px`;$("zoom").value=z}
+$("zoom").oninput=e=>setZoom(+e.target.value);
+function sauver(){localStorage.setItem(KEY,JSON.stringify(T))}
+function maj(){
+  const L=$("liste");L.innerHTML="";
+  for(const i of ref.all){
+    const d=document.createElement("div");d.className=(i.id===sel?"sel ":"")+(T[i.id].length?"":"vide");
+    d.innerHTML=`<i style="background:${i.couleur==="rm"?"#1c2733":COL[i.couleur]||"#999"}"></i><span></span><small>${T[i.id].length} pts</small>`;
+    d.querySelector("span").textContent=i.nom+(i.couleur==="rm"?" (RM)":"")+" · "+i.secteur;
+    d.onclick=()=>{sel=i.id;maj()};L.append(d);
+  }
+  $("titre").textContent=sel?(ref.all.find(i=>i.id===sel).nom+" ["+sel+"]"):"Sélectionner un id";
+  dessiner();
+}
+const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function dessiner(){
+  const s=$("svg");s.innerHTML="";
+  const montrer=$("autres").checked;
+  for(const i of ref.all){
+    const p=T[i.id];if(p.length<2||(i.id!==sel&&!montrer))continue;
+    s.append(mk("polyline",{points:p.map(q=>q.join(",")).join(" "),fill:"none",stroke:i.id===sel?"#ffd400":(COL[i.couleur]||"#222"),"stroke-width":i.id===sel?7:3,"stroke-opacity":i.id===sel?1:.7,"pointer-events":"none"}));
+  }
+  if(sel){
+    const p=T[sel];
+    p.forEach((q,n)=>{
+      const c=mk("circle",{cx:q[0],cy:q[1],r:Math.max(5,8/zoom),fill:n===0?"#0a0":(n===p.length-1?"#e0f":"#fff"),stroke:"#000","stroke-width":1.5,style:"cursor:move"});
+      c.onpointerdown=e=>{e.stopPropagation();c.setPointerCapture(e.pointerId);drag=n};
+      c.oncontextmenu=e=>{e.preventDefault();p.splice(n,1);sauver();maj()};
+      s.append(c);
+    });
+  }
+}
+function pos(e){const r=$("svg").getBoundingClientRect();return[Math.round((e.clientX-r.left)/zoom),Math.round((e.clientY-r.top)/zoom)]}
+$("svg").onpointermove=e=>{const q=pos(e);$("coord").textContent=q.join(",");if(drag!==null&&sel){T[sel][drag]=q;dessiner()}};
+$("svg").onpointerup=e=>{if(drag!==null){drag=null;sauver();maj()}};
+$("svg").onclick=e=>{if(!sel){alert("Choisissez d'abord un id dans la liste.");return}if(e.target.tagName==="circle")return;T[sel].push(pos(e));sauver();maj()};
+function undo(){if(sel&&T[sel].length){T[sel].pop();sauver();maj()}}
+$("undo").onclick=undo;
+$("clear").onclick=()=>{if(sel&&confirm("Vider le tracé ?")){T[sel]=[];sauver();maj()}};
+document.onkeydown=e=>{if(e.key==="Delete"||(e.ctrlKey&&e.key==="z")){e.preventDefault();undo()}};
+$("autres").onchange=dessiner;
+function sortie(){return JSON.stringify({image:"assets/plan.jpg",width:2048,height:1448,traces:ref.all.map(i=>({id:i.id,points:T[i.id]}))},null,1)}
+$("copier").onclick=async()=>{try{await navigator.clipboard.writeText(sortie());alert("JSON copié")}catch(e){$("json").hidden=false;$("json").value=sortie();$("json").select()}};
+$("afficher").onclick=()=>{$("json").hidden=!$("json").hidden;$("json").value=sortie()};
+$("telecharger").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([sortie()],{type:"application/json"}));a.download="traces.json";a.click()};
+</script></body></html>

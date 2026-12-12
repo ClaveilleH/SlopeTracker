@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pistes ouvertes à Auron aujourd'hui</title>
+<meta name="description" content="Carte des pistes et remontées ouvertes à Auron, d'après le bulletin d'ouverture officiel du jour.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="entete">
+  <h1>Auron <span>pistes ouvertes</span></h1>
+  <p id="date-bulletin" class="date">Chargement du bulletin…</p>
+  <div id="alerte" class="alerte" hidden role="alert"></div>
+  <div class="compteurs">
+    <div class="compteur"><b id="c-pistes">–</b><small>pistes ouvertes</small></div>
+    <div class="compteur"><b id="c-rm">–</b><small>remontées ouvertes</small></div>
+    <div class="compteur"><b id="c-neige">–</b><small>neige</small></div>
+  </div>
+  <ul class="legende" aria-label="Légende">
+    <li><i class="pastille verte"></i>Verte</li><li><i class="pastille bleue"></i>Bleue</li>
+    <li><i class="pastille rouge"></i>Rouge</li><li><i class="pastille noire"></i>Noire</li>
+    <li><i class="trait ferme"></i>Fermée</li><li><i class="trait rm"></i>Remontée ouverte</li>
+  </ul>
+</header>
+
+<main>
+  <section class="carte-wrap" aria-label="Carte des pistes">
+    <div id="carte" class="carte" tabindex="0">
+      <div id="scene" class="scene">
+        <img id="plan" src="assets/plan.jpg" alt="Plan des pistes d'Auron" width="2048" height="1448" draggable="false">
+        <svg id="svg" viewBox="0 0 2048 1448" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div class="zoom-btns">
+        <button id="z-plus" aria-label="Zoom avant">+</button>
+        <button id="z-moins" aria-label="Zoom arrière">−</button>
+        <button id="z-reset" aria-label="Tout voir">⤢</button>
+      </div>
+      <div id="info" class="info" hidden></div>
+    </div>
+    <p class="aide">Molette ou pincer pour zoomer, glisser pour déplacer, toucher une piste pour les détails.</p>
+  </section>
+
+  <section class="liste-wrap" aria-label="Liste des pistes et remontées">
+    <div class="filtres">
+      <label><input type="checkbox" id="f-ouvertes"> Ouvertes seulement</label>
+      <span id="f-compte" class="f-compte"></span>
+    </div>
+    <div id="liste"></div>
+  </section>
+</main>
+
+<footer class="pied">
+  <p>Données : <a href="https://hiver.auron.com/bulletin-des-pistes/" target="_blank" rel="noopener">bulletin d'ouverture officiel d'Auron</a>, relevé automatiquement chaque jour. Seul le bulletin officiel fait foi : les conditions peuvent changer selon la météo.</p>
+  <p>Plan des pistes © Station d'Auron / SEM des Cimes du Mercantour, repris de <a href="https://hiver.auron.com/domaine-skiable/#planpistes" target="_blank" rel="noopener">hiver.auron.com</a>. Les tracés colorés sont approximatifs. Site personnel, non officiel.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

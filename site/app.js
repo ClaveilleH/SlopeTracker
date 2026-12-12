@@ -1,0 +1,327 @@
+"use strict";
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 2048, H = 1448;
+  const $ = (id) => document.getElementById(id);
+  const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
+  const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
+
+  const S = { ref: null, traces: {}, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
+  const view = { k: 1, x: 0, y: 0, fit: 1 };
+
+  const getJSON = async (url) => {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(url + " : HTTP " + r.status);
+    return r.json();
+  };
+
+  async function chargerBulletin() {
+    try { return { b: await getJSON("data/bulletin.json"), exemple: false }; }
+    catch (e) {
+      try { return { b: await getJSON("data/bulletin.exemple.json"), exemple: true }; }
+      catch (e2) { return { b: null, exemple: false }; }
+    }
+  }
+
+  function aujourdhuiParis() {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  }
+  const fmtDate = (iso) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
+  };
+
+  // ---------- données ----------
+  function construire(ref, tr, b) {
+    const pts = {};
+    for (const t of (tr.traces || tr)) pts[t.id] = t.points || [];
+    S.items = [];
+    const etat = (kind, id) => {
+      const e = b && b[kind] && b[kind][id];
+      return e || { etat: "inconnu" };
+    };
+    for (const p of ref.pistes) S.items.push({ ...p, kind: "piste", points: pts[p.id] || [], ...etatDe(etat("pistes", p.id)) });
+    for (const r of ref.remontees) S.items.push({ ...r, kind: "rm", couleur: null, points: pts[r.id] || [], ...etatDe(etat("remontees", r.id)) });
+    S.byId = Object.fromEntries(S.items.map((i) => [i.id, i]));
+  }
+  const etatDe = (e) => ({ etat: e.etat || "inconnu", horaires: e.horaires || "" });
+
+  // ---------- en-tête ----------
+  function entete(b, exemple) {
+    const alerte = $("alerte");
+    const msgs = [];
+    if (!b) {
+      $("date-bulletin").textContent = "Bulletin indisponible";
+      msgs.push("Impossible de charger le bulletin d'ouverture. Les états ne sont pas connus.");
+      alerte.classList.add("erreur");
+    } else {
+      const jour = aujourdhuiParis();
+      $("date-bulletin").textContent = "Bulletin du " + (b.date_bulletin ? fmtDate(b.date_bulletin) : (b.libelle_date || "?"));
+      if (b.date_bulletin !== jour) msgs.push("Attention : ce bulletin date du " + fmtDate(b.date_bulletin) + ", il n'est pas celui d'aujourd'hui (" + fmtDate(jour) + "). Vérifiez sur le site officiel.");
+      if (exemple) msgs.push("Données d'exemple (bulletin.json absent).");
+    }
+    alerte.hidden = !msgs.length;
+    alerte.innerHTML = "";
+    msgs.forEach((m) => { const p = document.createElement("div"); p.textContent = m; alerte.appendChild(p); });
+
+    const p = S.items.filter((i) => i.kind === "piste"), r = S.items.filter((i) => i.kind === "rm");
+    const ok = (a) => a.filter((i) => i.etat === "ouverte").length;
+    $("c-pistes").textContent = b ? ok(p) + " / " + p.length : "–";
+    $("c-rm").textContent = b ? ok(r) + " / " + r.length : "–";
+    const n = b && b.neige;
+    $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
+  }
+
+  // ---------- SVG ----------
+  function dessiner() {
+    const svg = $("svg");
+    svg.innerHTML = "";
+    const gP = mk("g"), gR = mk("g"), gH = mk("g");
+    svg.append(gP, gR, gH);
+    const vis = (i) => !S.ouvertesSeulement || i.etat === "ouverte";
+    const ordre = (a, b) => rang(a) - rang(b);
+    function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
+    for (const it of S.items.slice().sort(ordre)) {
+      if (it.points.length < 2) continue;
+      const d = "M" + it.points.map((p) => p[0] + " " + p[1]).join("L");
+      const cls = it.kind === "rm" ? "rm" : "piste";
+      const etat = it.etat === "ouverte" ? "" : it.etat === "fermee" ? "ferme" : "inconnu";
+      const g = mk("g", { class: "masque-" + (vis(it) ? "non" : "oui") });
+      if (!vis(it)) continue;
+      const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
+      const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
+      g.append(halo, tr);
+      g.dataset.id = it.id;
+      (it.kind === "rm" ? gR : gP).append(g);
+      const hit = mk("path", { d, class: "hit" });
+      hit.dataset.id = it.id;
+      gH.append(hit);
+    }
+    appliquerSel();
+  }
+  function mk(t, a) { const e = document.createElementNS(NS, t); for (const k in a || {}) e.setAttribute(k, a[k]); return e; }
+  function appliquerSel() {
+    document.querySelectorAll("#svg g[data-id]").forEach((g) => g.classList.toggle("sel", g.dataset.id === S.sel));
+    document.querySelectorAll(".lignes li").forEach((li) => li.classList.toggle("actif", li.dataset.id === S.sel));
+  }
+
+  // ---------- info-bulle ----------
+  function infoHTML(it) {
+    const q = [];
+    const t = document.createElement("div");
+    const l1 = document.createElement("div"); l1.className = "ligne";
+    const nom = document.createElement("strong"); nom.textContent = (it.kind === "rm" ? "Remontée " : "") + titre(it.nom);
+    const bd = document.createElement("span"); bd.className = "badge " + it.etat; bd.textContent = ETATS[it.etat];
+    l1.append(nom, bd);
+    const l2 = document.createElement("div"); l2.className = "sous";
+    const parts = [];
+    if (it.kind === "piste") parts.push("Piste " + (COULEURS[it.couleur] || it.couleur || "").toLowerCase());
+    parts.push("secteur " + it.secteur);
+    if (it.kind === "rm" && it.horaires) parts.push("horaires " + it.horaires);
+    if (it.note) parts.push(it.note);
+    if (!it.points.length) parts.push("tracé non disponible sur la carte");
+    l2.textContent = parts.join(" · ");
+    t.append(l1, l2);
+    return t;
+  }
+  const titre = (s) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+  function montrerInfo(id, fixe) {
+    const it = S.byId[id];
+    const box = $("info");
+    if (!it) { box.hidden = true; return; }
+    box.replaceChildren(infoHTML(it));
+    box.classList.toggle("fixe", !!fixe);
+    box.hidden = false;
+  }
+  function cacherInfo() { if (!S.sel) $("info").hidden = true; else montrerInfo(S.sel, true); }
+
+  function choisir(id, centrer) {
+    S.sel = id === S.sel && !centrer ? null : id;
+    appliquerSel();
+    if (S.sel) {
+      montrerInfo(S.sel, true);
+      if (centrer) centrerSur(S.byId[S.sel]);
+    } else $("info").hidden = true;
+  }
+
+  // ---------- liste ----------
+  function liste() {
+    const el = $("liste");
+    el.innerHTML = "";
+    let n = 0;
+    for (const sec of S.ref.secteurs) {
+      const ferme = S.bulletin && S.bulletin.secteurs && S.bulletin.secteurs[sec] === "ferme";
+      const items = S.items.filter((i) => i.secteur === sec && (!S.ouvertesSeulement || i.etat === "ouverte"));
+      const all = S.items.filter((i) => i.secteur === sec);
+      const d = document.createElement("details");
+      d.className = "secteur" + (ferme ? " ferme" : "");
+      d.open = !ferme && (items.length > 0);
+      const sm = document.createElement("summary");
+      const p = all.filter((i) => i.kind === "piste"), r = all.filter((i) => i.kind === "rm");
+      const o = (a) => a.filter((i) => i.etat === "ouverte").length;
+      sm.innerHTML = '<span class="titre"></span><small></small>';
+      sm.firstChild.textContent = sec + (ferme ? " (secteur fermé)" : "");
+      sm.lastChild.textContent = o(p) + "/" + p.length + " pistes · " + o(r) + "/" + r.length + " remontées";
+      d.append(sm);
+      for (const [lab, kind] of [["Pistes", "piste"], ["Remontées", "rm"]]) {
+        const sub = items.filter((i) => i.kind === kind);
+        if (!sub.length) continue;
+        const h = document.createElement("div"); h.className = "sous-titre"; h.textContent = lab;
+        const ul = document.createElement("ul"); ul.className = "lignes";
+        sub.sort((a, b) => (a.etat === "ouverte" ? 0 : 1) - (b.etat === "ouverte" ? 0 : 1));
+        for (const it of sub) {
+          n++;
+          const li = document.createElement("li");
+          li.dataset.id = it.id;
+          if (it.etat !== "ouverte") li.classList.add("ferme");
+          const dot = document.createElement("i"); dot.className = "dot " + (it.kind === "rm" ? "rm" : it.couleur);
+          const nm = document.createElement("span"); nm.className = "nom";
+          nm.textContent = titre(it.nom);
+          const sm2 = document.createElement("small");
+          const bits = [];
+          if (it.kind === "piste") bits.push(COULEURS[it.couleur]);
+          if (it.horaires) bits.push(it.horaires);
+          sm2.textContent = bits.join(" · ");
+          if (!it.points.length) { const s = document.createElement("span"); s.className = "sans"; s.textContent = (bits.length ? " · " : "") + "pas sur la carte"; sm2.append(s); }
+          if (bits.length || !it.points.length) nm.append(sm2);
+          const b = document.createElement("span"); b.className = "badge " + it.etat; b.textContent = ETATS[it.etat];
+          li.append(dot, nm, b);
+          li.addEventListener("click", () => { choisir(it.id, true); if (it.points.length) $("carte").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+          ul.append(li);
+        }
+        d.append(h, ul);
+      }
+      el.append(d);
+    }
+    $("f-compte").textContent = n + " ligne" + (n > 1 ? "s" : "");
+    appliquerSel();
+  }
+
+  // ---------- zoom / déplacement ----------
+  function appliquerVue() {
+    const sc = view.fit * view.k;
+    $("scene").style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + sc + ")";
+    $("svg").style.setProperty("--u", String(1 / Math.max(sc, 0.0001)));
+  }
+  function limiter() {
+    const c = $("carte"), cw = c.clientWidth, ch = c.clientHeight, sc = view.fit * view.k;
+    const w = W * sc, h = H * sc, m = 60;
+    view.x = w <= cw ? (cw - w) / 2 : Math.min(m, Math.max(cw - w - m, view.x));
+    view.y = h <= ch ? (ch - h) / 2 : Math.min(m, Math.max(ch - h - m, view.y));
+  }
+  function reset() {
+    const c = $("carte");
+    view.fit = Math.min(c.clientWidth / W, c.clientHeight / H);
+    view.k = 1; view.x = 0; view.y = 0;
+    limiter(); appliquerVue();
+  }
+  function zoomAutour(px, py, facteur) {
+    const nk = Math.min(8, Math.max(1, view.k * facteur));
+    const f = nk / view.k;
+    view.x = px - (px - view.x) * f;
+    view.y = py - (py - view.y) * f;
+    view.k = nk;
+    limiter(); appliquerVue();
+  }
+  function centrerSur(it) {
+    if (!it || !it.points.length) return;
+    const xs = it.points.map((p) => p[0]), ys = it.points.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const c = $("carte");
+    const k = Math.min(4, Math.max(1.5, Math.min(c.clientWidth / ((x1 - x0 + 200) * view.fit), c.clientHeight / ((y1 - y0 + 200) * view.fit))));
+    view.k = k;
+    const sc = view.fit * k;
+    view.x = c.clientWidth / 2 - ((x0 + x1) / 2) * sc;
+    view.y = c.clientHeight / 2 - ((y0 + y1) / 2) * sc;
+    limiter(); appliquerVue();
+  }
+
+  function brancherCarte() {
+    const c = $("carte");
+    const ptrs = new Map();
+    let dernier = null, deplace = 0, pincer = null;
+    const loc = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+    c.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".zoom-btns")) return;
+      c.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, loc(e));
+      deplace = 0; dernier = e.target;
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pincer = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
+    });
+    c.addEventListener("pointermove", (e) => {
+      const p = loc(e);
+      if (!ptrs.has(e.pointerId)) {
+        if (e.pointerType === "mouse") survol(e);
+        return;
+      }
+      const old = ptrs.get(e.pointerId);
+      ptrs.set(e.pointerId, p);
+      if (ptrs.size === 2 && pincer) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pincer.d > 0) zoomAutour((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pincer.d);
+        pincer.d = d; deplace = 99;
+      } else if (ptrs.size === 1) {
+        const dx = p[0] - old[0], dy = p[1] - old[1];
+        deplace += Math.abs(dx) + Math.abs(dy);
+        if (deplace > 6) { c.classList.add("glisse"); view.x += dx; view.y += dy; limiter(); appliquerVue(); }
+      }
+    });
+    const fin = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) pincer = null;
+      c.classList.remove("glisse");
+      if (ptrs.size === 0 && deplace <= 6 && e.type === "pointerup") {
+        const id = sousLePointeur(e);
+        if (id) choisir(id); else { S.sel = null; appliquerSel(); $("info").hidden = true; }
+      }
+    };
+    c.addEventListener("pointerup", fin);
+    c.addEventListener("pointercancel", fin);
+    c.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") cacherInfo(); });
+    c.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const [x, y] = loc(e);
+      zoomAutour(x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+    }, { passive: false });
+    c.addEventListener("keydown", (e) => {
+      const m = { "+": 1.3, "=": 1.3, "-": 1 / 1.3 }[e.key];
+      if (m) zoomAutour(c.clientWidth / 2, c.clientHeight / 2, m);
+      if (e.key === "0") reset();
+    });
+    $("z-plus").onclick = () => zoomAutour(c.clientWidth / 2, c.clientHeight / 2, 1.5);
+    $("z-moins").onclick = () => zoomAutour(c.clientWidth / 2, c.clientHeight / 2, 1 / 1.5);
+    $("z-reset").onclick = reset;
+    window.addEventListener("resize", () => { const k = view.k; const c2 = $("carte"); view.fit = Math.min(c2.clientWidth / W, c2.clientHeight / H); view.k = k; limiter(); appliquerVue(); });
+  }
+  // L'élément visé : le tracé « hit » sous le pointeur (les autres éléments du plan ne captent rien).
+  function sousLePointeur(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    return el && el.dataset && el.classList.contains("hit") ? el.dataset.id : null;
+  }
+  function survol(e) {
+    const id = sousLePointeur(e);
+    if (id) montrerInfo(id, false); else cacherInfo();
+  }
+
+  // ---------- démarrage ----------
+  async function init() {
+    brancherCarte();
+    reset();
+    $("plan").addEventListener("load", reset);
+    $("f-ouvertes").addEventListener("change", (e) => { S.ouvertesSeulement = e.target.checked; dessiner(); liste(); });
+    try {
+      const [ref, tr, bu] = await Promise.all([getJSON("data/reference.json"), getJSON("data/traces.json"), chargerBulletin()]);
+      S.ref = ref; S.bulletin = bu.b;
+      construire(ref, tr, bu.b);
+      entete(bu.b, bu.exemple);
+      dessiner(); liste();
+    } catch (err) {
+      $("date-bulletin").textContent = "Erreur de chargement";
+      $("alerte").hidden = false; $("alerte").classList.add("erreur"); $("alerte").textContent = String(err.message || err);
+    }
+  }
+  init();
+})();

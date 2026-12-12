@@ -1,0 +1,314 @@
+{
+ "date_bulletin": "2026-12-12",
+ "libelle_date": "Samedi 12 Décembre 2026",
+ "recupere_le": "2026-12-12T07:05:12+01:00",
+ "source": {
+  "bkcode": "0054275170a40615b3662"
+ },
+ "neige": {
+  "min_cm": 40,
+  "max_cm": 50
+ },
+ "secteurs": {
+  "Las Donnas": "ouvert",
+  "Sauma Longue": "ouvert",
+  "Demandols": "ouvert",
+  "Lieuson": "ferme"
+ },
+ "pistes": {
+  "les-nabines": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "eterlou": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "ubac": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "les-vallons": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "les-pres": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "traversee-colombier": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "traversee-2000": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "traversee-ubac": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "baudric": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "riou": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "blainon": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "colombier": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "fausse-olympique": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "ciavalet": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "les-melezes": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "stade-2b": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "olympique": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "le-lucas": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "sous-les-cables": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "la-combe-des-abris": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "espace-freeride": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "parc-luges-nabines": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "ski-rando-blainon": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "bouchiet": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "champ-roulon": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "la-familiale": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "la-baisse": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "haute-plane": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "le-stade": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "combe-armand": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "bois-gaston": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "la-face": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "ski-rando-arete-bois-gaston": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "les-alpages": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "les-courtils": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "butieres": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "chalvet-haut": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "la-coupe": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "riounet": {
+   "etat": "ouverte",
+   "methode": "texte"
+  },
+  "le-fournet": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "roche-igliere": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "mur-du-riounet": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "ski-rando-butieres": {
+   "etat": "fermee",
+   "methode": "texte"
+  },
+  "telecorde": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  },
+  "gaudissart": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  },
+  "le-puy": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  },
+  "la-croix-rouge": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  },
+  "la-croix-noire": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  },
+  "lieuson": {
+   "etat": "fermee",
+   "methode": "secteur-ferme"
+  }
+ },
+ "remontees": {
+  "rm-teleriou": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "08h30-17h30"
+  },
+  "rm-las-donnas": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h00-16h00"
+  },
+  "rm-abris": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h15-16h00"
+  },
+  "rm-blainon": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h00-16h30"
+  },
+  "rm-nabines": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h00-17h15"
+  },
+  "rm-pres": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h15-16h00"
+  },
+  "rm-eterlou": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h00-17h15"
+  },
+  "rm-ubac": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "10h30-11h30 / 14h30-15h45"
+  },
+  "rm-riou": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "08h45-15h45"
+  },
+  "rm-colombier": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h00-16h00"
+  },
+  "rm-dome": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h20-16h15"
+  },
+  "rm-haute-plane": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h30-16h00"
+  },
+  "rm-chalvet": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h45-16h00"
+  },
+  "rm-butieres": {
+   "etat": "ouverte",
+   "methode": "texte",
+   "horaires": "09h40-16h30"
+  },
+  "rm-pinatelle": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h10-17h15"
+  },
+  "rm-gaudissart": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h30-16h30"
+  },
+  "rm-lieuson": {
+   "etat": "fermee",
+   "methode": "texte",
+   "horaires": "09h20-16h15"
+  },
+  "rm-tapis": {
+   "etat": "fermee",
+   "methode": "texte"
+  }
+ },
+ "resume": {
+  "pistes_ouvertes": 13,
+  "remontees_ouvertes": 8
+ },
+ "avertissements": [
+  "Données d'exemple"
+ ]
+}
