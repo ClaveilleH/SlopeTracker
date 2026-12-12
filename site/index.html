@@ -4,13 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pistes ouvertes à Auron aujourd'hui</title>
-<meta name="description" content="Carte des pistes et remontées ouvertes à Auron, d'après le bulletin d'ouverture officiel du jour.">
+<meta name="description" content="Cartes, ouvertures et enneigement à Auron et Isola 2000, d'après les bulletins officiels des stations.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="entete">
-  <h1>Auron <span>pistes ouvertes</span></h1>
-  <p id="date-bulletin" class="date">Chargement du bulletin…</p>
+  <div>
+    <nav class="stations" aria-label="Station de ski">
+      <a href="./" data-station="auron" aria-current="page">Auron</a>
+      <a href="?station=isola-2000" data-station="isola-2000">Isola 2000</a>
+    </nav>
+    <h1><strong id="nom-station">Auron</strong> <span>pistes ouvertes</span></h1>
+    <p id="date-bulletin" class="date">Chargement du bulletin…</p>
+  </div>
   <div id="alerte" class="alerte" hidden role="alert"></div>
   <div class="compteurs">
     <div class="compteur"><b id="c-pistes">–</b><small>pistes ouvertes</small></div>
@@ -28,11 +34,11 @@
   <section class="carte-wrap" aria-label="Carte des pistes">
     <div id="carte" class="carte" tabindex="0">
       <div id="scene" class="scene">
-        <img id="plan" src="assets/fond.webp" alt="Relief simplifié du domaine skiable d'Auron" width="2048" height="1448" draggable="false">
+        <img id="plan" alt="" width="2048" height="1448" draggable="false" hidden>
         <div id="cache-legende" class="cache-legende" hidden></div>
         <svg id="svg" viewBox="0 0 2048 1448" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
-      <button id="b-fond" class="b-fond" type="button" aria-pressed="false" title="Basculer entre le fond simplifié et le plan officiel">Plan officiel</button>
+      <button id="b-fond" class="b-fond" type="button" aria-pressed="false" title="Basculer entre le fond simplifié et le plan officiel" hidden>Plan officiel</button>
       <div class="zoom-btns">
         <button id="z-plus" aria-label="Zoom avant">+</button>
         <button id="z-moins" aria-label="Zoom arrière">−</button>
@@ -40,13 +46,14 @@
       </div>
       <div id="info" class="info" hidden></div>
     </div>
-    <p class="lien-jour"><a href="data/carte-du-jour.png" target="_blank" rel="noopener">Image du jour</a> : la carte d'aujourd'hui en une image à partager.</p>
+    <p class="lien-jour" data-pour-station="auron"><a href="data/carte-du-jour.png" target="_blank" rel="noopener">Image du jour</a> : la carte d'aujourd'hui en une image à partager.</p>
+    <p class="attribution" data-pour-station="isola-2000" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© contributeurs OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a></p>
     <p class="aide">Molette ou pincer pour zoomer, glisser pour déplacer, toucher une piste pour les détails.</p>
   </section>
 
   <section class="liste-wrap" aria-label="Liste des pistes et remontées">
     <div class="filtres">
-      <label><input type="checkbox" id="f-ouvertes"> Ouvertes seulement</label>
+      <label><input type="checkbox" id="f-ouvertes" disabled> Ouvertes seulement</label>
       <span id="f-compte" class="f-compte"></span>
     </div>
     <div id="liste"></div>
@@ -54,8 +61,9 @@
 </main>
 
 <footer class="pied">
-  <p>Données : <a href="https://hiver.auron.com/bulletin-des-pistes/" target="_blank" rel="noopener">bulletin d'ouverture officiel d'Auron</a>, relevé automatiquement chaque jour. Seul le bulletin officiel fait foi : les conditions peuvent changer selon la météo.</p>
-  <p>Plan des pistes © Station d'Auron / SEM des Cimes du Mercantour, repris de <a href="https://hiver.auron.com/domaine-skiable/#planpistes" target="_blank" rel="noopener">hiver.auron.com</a>. Les tracés colorés sont approximatifs. Site personnel, non officiel.</p>
+  <p data-pour-station="auron">Données : <a href="https://hiver.auron.com/bulletin-des-pistes/" target="_blank" rel="noopener">bulletin d'ouverture officiel d'Auron</a>, relevé automatiquement chaque jour. Seul le bulletin officiel fait foi : les conditions peuvent changer selon la météo.</p>
+  <p data-pour-station="auron">Plan des pistes © Station d'Auron / SEM des Cimes du Mercantour, repris de <a href="https://hiver.auron.com/domaine-skiable/#planpistes" target="_blank" rel="noopener">hiver.auron.com</a>. Les tracés colorés sont approximatifs. Site personnel, non officiel.</p>
+  <p data-pour-station="isola-2000" hidden>Ouvertures et neige d’après le <a href="https://isola2000.com/bulletin-pistes/" target="_blank" rel="noopener">bulletin prévisionnel officiel d’Isola 2000</a>. Les conditions peuvent évoluer au cours de la journée.</p>
 </footer>
 <script src="labels.js"></script>
 <script src="app.js"></script>

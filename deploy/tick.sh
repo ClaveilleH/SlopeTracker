@@ -4,6 +4,10 @@
 # un bulletin pas encore publié (code 2) n'alerte pas.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ "${1:-}" = isola ]; then
+  [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1
+  exec node "$ROOT/collector/collect-isola.mjs" --skip-current
+fi
 jour=$(TZ=Europe/Paris date +%F)
 heure=$(TZ=Europe/Paris date +%H)
 ok="$ROOT/collector/.ok-$jour"

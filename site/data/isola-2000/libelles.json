@@ -1,0 +1,12 @@
+{
+  "libelles": [
+    {"type": "secteur", "texte": "LOMBARDE", "x": 1509, "y": 198},
+    {"type": "secteur", "texte": "PÉLEVOS", "x": 972, "y": 1165},
+    {"type": "secteur", "texte": "SAINT SAUVEUR", "x": 350, "y": 494},
+    {"type": "lieu", "texte": "Isola 2000", "x": 1308, "y": 746, "osm": 11900479080},
+    {"type": "sommet", "texte": "Col de la Lombarde", "x": 1088, "y": 113, "osm": 354969806, "alt": "2351 m"},
+    {"type": "sommet", "texte": "Cime de Sistron", "x": 358, "y": 1270, "osm": 2183507743, "alt": "2603 m"},
+    {"type": "sommet", "texte": "Tête de Pélevos", "x": 1198, "y": 1275, "osm": 9587308244, "alt": "2455 m"},
+    {"type": "sommet", "texte": "Tête de Combe Grosse", "x": 1864, "y": 331, "osm": 5024888068, "alt": "2795 m"}
+  ]
+}

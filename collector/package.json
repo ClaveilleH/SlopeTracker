@@ -3,12 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Collecteur quotidien du bulletin des pistes d'Auron",
+  "description": "Collecte des bulletins de pistes d'Auron et d'Isola 2000",
   "scripts": {
     "collect": "node collect.mjs",
+    "collect:isola": "node collect-isola.mjs",
     "test": "node --test"
   },
   "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "parse5": "^7.3.0",
     "playwright": "^1.66.0",
     "pngjs": "^7.0.0"
   }

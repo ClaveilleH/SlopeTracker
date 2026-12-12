@@ -1,0 +1,273 @@
+{
+  "date_bulletin": "2026-12-12",
+  "neige": {
+    "min_cm": 40,
+    "max_cm": 60
+  },
+  "pistes": {
+    "louveteau": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "levant": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "chapelle": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "chalet-marano": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "petit-parc": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "le-lac": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "combe": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "chevrette": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "jo-martin": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "sierra": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "acces-chalets-merc": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "boulevard": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "chastillon": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "front-de-neige": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "grand-tour": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "plateau": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "avenue": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "baisse-cabane": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "chamois-chapland": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "colonel-cuggia": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "ecureuil": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "grizzli": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "panetone": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "tetras": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "blanchon": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "piste-a-geant": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "meleze": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "sapin": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "stade-de-slalom": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "piste-de-competition": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "acces-genisserie": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "clairiere": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "vallon": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "verps": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "saint-sauveur": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "bartavelle": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "clarada": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "cloutas": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "merlier": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "gypaete": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "myrtilles": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "sistron": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "lou-mesclun": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "jean-marie-morisset": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "super-vallon": {
+      "etat": "fermee",
+      "methode": "pixels"
+    }
+  },
+  "remontees": {
+    "rm-tk-belvedere": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsf2-lombarde": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tk-grande-combe": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsd6-combe-grosse": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tk-chastillon": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tapis-front-de-neige": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tk-front-de-neige": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tsf4-marmottes": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tcd8-mercantour": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tk-les-parcs": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tcd4-pelevos": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tk-plateau": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    },
+    "rm-tk-roubines": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsf4-mene": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsf2-merlier": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tk-saint-sauveur": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsf2-sistron": {
+      "etat": "fermee",
+      "methode": "pixels"
+    },
+    "rm-tsd6-valette": {
+      "etat": "ouverte",
+      "methode": "pixels"
+    }
+  },
+  "resume": {
+    "pistes_ouvertes": 18,
+    "pistes_total": 45,
+    "remontees_ouvertes": 7,
+    "remontees_total": 18
+  },
+  "exemple": true,
+  "source": {
+    "page": "https://isola2000.com/bulletin-pistes/"
+  }
+}

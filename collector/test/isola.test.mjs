@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import jpeg from 'jpeg-js';
+import { collecterIsola, trouverImageBulletin } from '../collect-isola.mjs';
+
+const PAGE = 'https://isola2000.com/bulletin-pistes/';
+const IMAGE = 'https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg';
+const HTML = `<img src="/logo.jpg"><main id="contenu"><div class="acf-titre"><h1>Bulletin des pistes</h1></div>
+  <div class="acf-texte"><p><img src="${IMAGE}" srcset="/mini.jpg 320w"></p></div></main>`;
+const JOUR = () => new Date('2026-12-11T23:30:00Z'); // Le 12 à Paris.
+const LIVE = JSON.stringify({ date_bulletin: '2026-12-12', exemple: false });
+const exemple = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/bulletin.exemple.json', import.meta.url), 'utf8'));
+
+function dossierTemporaire(t) {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'slopetracker-isola-'));
+  t.after(() => fs.rmSync(dossier, { recursive: true, force: true }));
+  return dossier;
+}
+
+function source(image) {
+  return async (url) => {
+    assert.ok(url === PAGE || url === IMAGE);
+    return new Response(url === PAGE ? HTML : image);
+  };
+}
+
+test('repère le JPEG original dans le bulletin officiel', () => {
+  assert.equal(trouverImageBulletin(HTML), IMAGE);
+  assert.throws(() => trouverImageBulletin(HTML.replace(IMAGE, '/logo.png')), /Adresse inattendue/);
+  assert.throws(() => trouverImageBulletin(HTML.replace('Bulletin des pistes', 'Présentation')), /introuvable/);
+});
+
+test('l’exemple identifie toutes les lignes du bulletin et reproduit les compteurs', () => {
+  const reference = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/reference.json', import.meta.url), 'utf8'));
+  assert.equal(exemple.exemple, true);
+  assert.deepEqual(exemple.neige, { min_cm: 40, max_cm: 60 });
+  for (const [type, total, ouvertes] of [['pistes', 45, 18], ['remontees', 18, 7]]) {
+    const etats = Object.values(exemple[type]).map((i) => i.etat);
+    assert.equal(etats.length, total);
+    assert.equal(etats.filter((etat) => etat === 'ouverte').length, ouvertes);
+    assert.deepEqual(Object.keys(exemple[type]), reference[type].map((i) => i.id));
+  }
+});
+
+test('les tentatives Isola conservent le JSON en cas d’erreur réseau ou de JPEG illisible', async (t) => {
+  const dossier = dossierTemporaire(t);
+  const fichier = path.join(dossier, 'bulletin.json');
+  fs.writeFileSync(fichier, LIVE);
+  await assert.rejects(collecterIsola({ dossier, fetcher: async () => { throw new Error('Connexion interrompue'); } }), /Connexion interrompue/);
+  assert.equal(fs.readFileSync(fichier, 'utf8'), LIVE);
+  await assert.rejects(collecterIsola({ dossier, fetcher: source('Image incomplète') }));
+  assert.equal(fs.readFileSync(fichier, 'utf8'), LIVE);
+  const resultat = await collecterIsola({
+    dossier, horloge: JOUR, ignorerSiAJour: true, fetcher: () => { assert.fail('Le bulletin du jour est déjà collecté'); },
+  });
+  assert.equal(resultat.code, 0);
+});
+
+const imageTest = process.env.ISOLA_TEST_IMAGE;
+test('rejoue le JPEG officiel du 12 décembre et refuse un bulletin périmé, une ligne manquante ou un compteur incohérent', { skip: !imageTest }, async (t) => {
+  const dossier = dossierTemporaire(t);
+  const fichier = path.join(dossier, 'bulletin.json');
+  const image = fs.readFileSync(imageTest);
+  const options = { dossier, horloge: JOUR, fetcher: source(image) };
+  const resultat = await collecterIsola(options);
+  assert.equal(resultat.code, 0);
+  const original = fs.readFileSync(fichier, 'utf8');
+  const bulletin = JSON.parse(original);
+  for (const champ of ['date_bulletin', 'neige', 'resume', 'pistes', 'remontees']) {
+    assert.deepEqual(bulletin[champ], exemple[champ]);
+  }
+  assert.equal(bulletin.exemple, false);
+
+  const demain = () => new Date('2026-12-12T23:30:00Z');
+  assert.equal((await collecterIsola({ ...options, horloge: demain, ignorerSiAJour: true })).code, 2);
+  assert.equal(fs.readFileSync(fichier, 'utf8'), original);
+
+  const sansZone = ([x0, y0, x1, y1]) => {
+    const pixels = jpeg.decode(image);
+    const gauche = Math.round(x0 * pixels.width / 990), droite = Math.round(x1 * pixels.width / 990);
+    const haut = Math.round(y0 * pixels.height / 1400), bas = Math.round(y1 * pixels.height / 1400);
+    for (let y = haut; y < bas; y++) pixels.data.fill(255, 4 * (y * pixels.width + gauche), 4 * (y * pixels.width + droite));
+    return jpeg.encode(pixels, 95).data;
+  };
+  const sansLouveteau = sansZone([73, 263, 247, 278]);
+  await assert.rejects(collecterIsola({ ...options, fetcher: source(sansLouveteau) }), /Ligne « Louveteau » illisible/);
+  const sansCocheChapelle = sansZone([276, 309, 298, 323]);
+  await assert.rejects(collecterIsola({ ...options, fetcher: source(sansCocheChapelle) }), /Compteurs incohérents/);
+  assert.equal(fs.readFileSync(fichier, 'utf8'), original);
+});

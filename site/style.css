@@ -7,6 +7,10 @@ a{color:var(--accent)}
 .entete{background:var(--accent);color:#fff;padding:.8rem 1rem .9rem}
 .entete h1{margin:0;font-size:1.5rem;line-height:1.2}
 .entete h1 span{font-weight:400;opacity:.85}
+.stations{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.6rem}
+.stations a{display:inline-flex;align-items:center;min-height:36px;padding:0 .7rem;border:1px solid #ffffff80;border-radius:8px;color:#fff;text-decoration:none;font-size:.88rem;font-weight:600}
+.stations a:hover{background:#ffffff26}
+.stations a[aria-current=page]{background:#fff;color:var(--accent)}
 .date{margin:.15rem 0 .6rem;opacity:.95}
 .alerte{background:#ffb703;color:#3b2a00;border-radius:8px;padding:.5rem .7rem;margin:.2rem 0 .7rem;font-weight:600}
 .alerte.erreur{background:#ffd6d6;color:#5c0000}
@@ -27,7 +31,13 @@ main{max-width:1500px;margin:0 auto;padding:.6rem}
 .carte.glisse{cursor:grabbing}
 .scene{position:absolute;left:0;top:0;width:2048px;height:1448px;transform-origin:0 0;will-change:transform}
 .scene img{display:block;width:2048px;height:1448px;pointer-events:none}
+.scene img[hidden]{display:none}
 .scene svg{position:absolute;left:0;top:0;width:2048px;height:1448px;overflow:visible}
+.carte.isola{background:#edf4f1}
+.carte.isola .scene{overflow:hidden}
+.contexte{pointer-events:none}
+.contexte .eau{fill:#bfdfe7;stroke:#9cbfcf;stroke-width:calc(var(--u) * 1px)}
+.contexte .route{fill:none;stroke:#b7c8c0;stroke-width:calc(var(--u) * 1.5px);stroke-linecap:round}
 svg{--u:1}
 .piste,.rm{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .halo{stroke:#fff;stroke-opacity:.95;stroke-width:calc(var(--u) * 11px)}
@@ -67,6 +77,7 @@ svg{--u:1}
 .info .ligne{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 .info .sous{color:var(--doux);font-size:.85rem;margin-top:.15rem}
 .lien-jour{font-size:.85rem;margin:.4rem .2rem 0}
+.attribution{font-size:.75rem;text-align:right;margin:.3rem .2rem 0}
 .aide{font-size:.78rem;color:var(--doux);margin:.35rem .2rem 0}
 .badge{display:inline-block;border-radius:999px;padding:.05rem .55rem;font-size:.78rem;font-weight:600;white-space:nowrap}
 .badge.ouverte{background:#d9f3e1;color:#0c6a2b}.badge.fermee{background:#dfe4ea;color:#3a4551}.badge.inconnu{background:#fff1c9;color:#7a5600}
@@ -98,10 +109,10 @@ svg{--u:1}
  main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:1rem;align-items:start;padding:1rem}
  .carte{height:min(78vh,62vw * .75 + 60px)}
  .liste-wrap{max-height:calc(100vh - 2rem);overflow:auto;position:sticky;top:1rem;padding-bottom:36px;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 34px),transparent)}
- .entete{display:grid;grid-template-columns:auto 1fr auto;gap:.2rem 1.5rem;align-items:center;padding:.8rem 1.5rem}
+ .entete{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem 1.5rem;align-items:center;padding:.8rem 1.5rem}
  .entete .alerte{grid-column:1/-1;order:5}
  .legende{grid-column:1/-1;margin-top:.3rem}
- .compteurs{grid-column:3;grid-row:1/3}
+ .compteurs{grid-column:2;grid-row:1}
  .compteur{min-width:120px}
 }
 .loin .lib-secteur{font-size:calc(var(--u) * 8.5px);letter-spacing:.02em;stroke-width:calc(var(--u) * 2px)}

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const AuronLabels = require('../../site/labels.js');
 const here = (p) => new URL(p, import.meta.url);
 const lire = (p) => JSON.parse(fs.readFileSync(here('../../site/data/' + p), 'utf8'));
-const bulletin = lire('bulletin.json'), traces = lire('traces.json'), noms = lire('libelles-pistes.json');
+const bulletin = lire('bulletin.exemple.json'), traces = lire('traces.json'), noms = lire('libelles-pistes.json');
 const reference = JSON.parse(fs.readFileSync(here('../../shared/reference.json'), 'utf8'));
 
 const titre = (s) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
