@@ -3,7 +3,9 @@
   const NS = "http://www.w3.org/2000/svg";
   const W = 2048, H = 1448;
   const $ = (id) => document.getElementById(id);
-  const isola = new URLSearchParams(location.search).get("station") === "isola-2000";
+  const params = new URLSearchParams(location.search);
+  const isola = params.get("station") === "isola-2000";
+  const apercuHorsSaison = params.get("hors-saison") === "1";
   const station = isola ? "isola-2000" : "auron";
   const nomStation = isola ? "Isola 2000" : "Auron";
   const donnees = isola ? "data/isola-2000/" : "data/";
@@ -30,6 +32,53 @@
   function aujourdhuiParis() {
     return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   }
+  // ---------- hors saison ----------
+  const SITES = { auron: "https://hiver.auron.com/", "isola-2000": "https://isola2000.com/" };
+  const SEUIL_BULLETIN_JOURS = 5;
+  const joursEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000); // dates "AAAA-MM-JJ"
+
+  /** Config de saison.json : tout ce qui est invalide retombe sur « auto ». */
+  function lireSaison(cfg) {
+    const ok = cfg && typeof cfg === "object" && ["auto", "ouverte", "fermee"].includes(cfg.etat);
+    return { etat: ok ? cfg.etat : "auto", message: ok && typeof cfg.message === "string" ? cfg.message.trim() : "" };
+  }
+
+  /**
+   * Faut-il afficher l'écran « hors saison » ?
+   * - etat "fermee" : toujours ; etat "ouverte" : jamais ;
+   * - etat "auto" : de mai à novembre inclus ET bulletin réel absent ou vieux de plus de 5 jours.
+   * (En hiver, un bulletin périmé garde l'avertissement « Bulletin périmé ».)
+   * @param etat "auto" | "ouverte" | "fermee"
+   * @param jour  date du jour à Paris, "AAAA-MM-JJ"
+   * @param dateBulletin date du bulletin réel "AAAA-MM-JJ", ou null s'il n'y en a pas
+   */
+  function horsSaison(etat, jour, dateBulletin) {
+    if (etat === "fermee") return true;
+    if (etat === "ouverte") return false;
+    const mois = Number(jour.slice(5, 7));
+    const horsMois = mois >= 5 && mois <= 11;
+    const perime = !dateBulletin || joursEntre(dateBulletin, jour) > SEUIL_BULLETIN_JOURS;
+    return horsMois && perime;
+  }
+  window.__horsSaison = horsSaison;
+
+  function ecranHorsSaison(saison, bulletinReel) {
+    document.body.classList.add("hs-actif");
+    $("date-bulletin").textContent = "Saison terminée";
+    $("alerte").hidden = true;
+    ["c-pistes", "c-rm", "c-neige"].forEach((id) => { $(id).textContent = "–"; });
+    $("hs-titre").textContent = "La saison est terminée à " + nomStation;
+    $("hs-texte").textContent = saison.message || "À la saison prochaine !";
+    const d = bulletinReel && bulletinReel.date_bulletin;
+    $("hs-dernier").hidden = !d;
+    if (d) $("hs-dernier").textContent = "Dernier bulletin : " + fmtDate(d);
+    $("hs-officiel").href = SITES[station];
+    $("hs-officiel").textContent = "Site officiel d'" + nomStation;
+    $("hs-autre").href = isola ? "./" : "?station=isola-2000";
+    $("hs-autre").textContent = "Voir " + (isola ? "Auron" : "Isola 2000");
+    $("hors-saison").hidden = false;
+  }
+
   const fmtDate = (iso) => {
     const [y, m, d] = iso.split("-").map(Number);
     return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
@@ -427,6 +476,13 @@
       else a.removeAttribute("aria-current");
     });
     document.querySelectorAll("[data-pour-station]").forEach((el) => { el.hidden = el.dataset.pourStation !== station; });
+    const [cfg, bu] = await Promise.all([getJSON(donnees + "saison.json").catch(() => null), chargerBulletin()]);
+    const saison = lireSaison(cfg);
+    const reel = !bu.exemple && bu.b && !bu.b.exemple ? bu.b : null;
+    if (apercuHorsSaison || horsSaison(saison.etat, aujourdhuiParis(), reel && reel.date_bulletin)) {
+      ecranHorsSaison(saison, reel);
+      return;
+    }
     brancherCarte();
     if (isola) $("carte").classList.add("isola");
     else {
@@ -444,8 +500,8 @@
       dessiner(); liste();
     });
     try {
-      const [ref, tr, bu, labs, noms] = await Promise.all([
-        getJSON(donnees + "reference.json"), getJSON(donnees + "traces.json"), chargerBulletin(),
+      const [ref, tr, labs, noms] = await Promise.all([
+        getJSON(donnees + "reference.json"), getJSON(donnees + "traces.json"),
         getJSON(donnees + "libelles.json").catch(() => ({})),
         isola ? {} : getJSON(donnees + "libelles-pistes.json").catch(() => ({})),
       ]);

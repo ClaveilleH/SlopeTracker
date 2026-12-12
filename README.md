@@ -38,6 +38,21 @@ type de remontée. Un bulletin complet pour le jour de Paris est publié par rem
 `site/data/isola-2000/bulletin.json`. Un bulletin périmé, une lecture incomplète ou une panne réseau
 laissent le précédent fichier en place. Le site signale sa date si elle est passée. [Bulletin officiel d’Isola 2000](https://isola2000.com/bulletin-pistes/)
 
+## Hors saison
+
+Quand une station est fermée, le site remplace la carte et la liste par un écran « La saison est terminée ».
+Chaque station a un fichier commité `site/data/saison.json` (Auron) ou `site/data/isola-2000/saison.json` :
+
+```json
+{ "etat": "auto", "message": "Réouverture prévue mi-décembre 2027" }
+```
+
+- `etat` : `"auto"` (défaut, aussi si le fichier manque ou est invalide), `"ouverte"` (jamais d’écran hors saison) ou `"fermee"` (toujours).
+- `message` : texte libre optionnel, affiché à la place de « À la saison prochaine ! ».
+- En mode `auto`, l’écran apparaît de mai à novembre (heure de Paris) quand le bulletin réel manque ou date de plus de 5 jours.
+  Un bulletin périmé en hiver garde l’avertissement habituel.
+- `?hors-saison=1` force l’écran pour tester (`?station=isola-2000&hors-saison=1` pour Isola 2000).
+
 ## Structure
 
 | dossier | contenu |

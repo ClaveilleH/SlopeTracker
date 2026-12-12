@@ -129,3 +129,20 @@ svg{--u:1}
 .np-rm-fermee{fill:#7d8793;stroke-opacity:.7}
 .plan-off .noms-pistes{display:none}
 .np-halo.np-piste-fermee,.np-halo.np-rm-fermee{fill:#fff;opacity:.75}
+
+/* écran « hors saison » : remplace la carte et la liste */
+.hors-saison{max-width:560px;margin:0 auto;padding:1.2rem .6rem 0}
+.hors-saison[hidden]{display:none}
+.hs-carte{background:var(--carte);border:1px solid var(--ligne);border-radius:14px;overflow:hidden;text-align:center;box-shadow:0 2px 12px rgba(11,79,138,.08)}
+.hs-montagnes{display:block;width:100%;height:auto;background:linear-gradient(#dcebfa,#f3f8fd)}
+.hs-corps{padding:1.2rem 1.2rem 1.6rem}
+.hs-corps h2{margin:0 0 .5rem;font-size:1.4rem;line-height:1.25}
+.hs-texte{margin:0 0 .5rem;font-size:1.05rem;color:var(--doux)}
+.hs-dernier{margin:0 0 1.1rem;font-size:.9rem;color:var(--doux)}
+.hs-dernier[hidden]{display:none}
+.hs-liens{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;justify-content:center;align-items:center;margin:1.1rem 0 0}
+.hs-bouton{display:inline-flex;align-items:center;min-height:44px;padding:0 1.1rem;border-radius:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.hs-bouton:hover{background:#093f6f}
+.hs-lien{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+body.hs-actif main,body.hs-actif .legende,body.hs-actif .compteurs,body.hs-actif .alerte{display:none}
+@media (min-width:900px){.hors-saison{padding-top:2.5rem}.hs-corps h2{font-size:1.6rem}}
