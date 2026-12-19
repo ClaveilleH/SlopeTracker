@@ -30,6 +30,13 @@
     }
   }
 
+  function heureParis() {
+    const h = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "numeric", hourCycle: "h23" }).formatToParts(new Date()).find((p) => p.type === "hour");
+    return Number(h && h.value);
+  }
+  const lendemain = (jour) => new Date(Date.parse(jour) + 86400000).toISOString().slice(0, 10); // "AAAA-MM-JJ"
+  // les stations publient le bulletin du lendemain en fin d'après-midi : normal à partir de 17h
+  const HEURE_BULLETIN_LENDEMAIN = 17;
   function aujourdhuiParis() {
     return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   }
@@ -114,10 +121,13 @@
     } else {
       const jour = aujourdhuiParis();
       const date = b.date_bulletin && fmtDate(b.date_bulletin);
-      $("date-bulletin").textContent = (isola ? "Bulletin prévisionnel du " : "Bulletin du ") + (date || b.libelle_date || "jour inconnu");
+      const deDemain = b.date_bulletin === lendemain(jour) && heureParis() >= HEURE_BULLETIN_LENDEMAIN;
+      $("date-bulletin").textContent = deDemain
+        ? (isola ? "Bulletin prévisionnel de demain, " : "Bulletin de demain, ") + date
+        : (isola ? "Bulletin prévisionnel du " : "Bulletin du ") + (date || b.libelle_date || "jour inconnu");
       if (!date) msgs.push("La date du bulletin est inconnue.");
       else if (b.date_bulletin < jour) msgs.push("Bulletin périmé, daté du " + date + ". Vérifiez les ouvertures sur le site officiel.");
-      else if (b.date_bulletin > jour) msgs.push("Ce bulletin concerne le " + date + ". Vérifiez les ouvertures du jour sur le site officiel.");
+      else if (b.date_bulletin > jour && !deDemain) msgs.push("Ce bulletin concerne le " + date + ". Vérifiez les ouvertures du jour sur le site officiel.");
       if (exemple || b.exemple) msgs.push("Données d’exemple.");
     }
     alerte.hidden = !msgs.length;
