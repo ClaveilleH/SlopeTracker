@@ -44,7 +44,8 @@ async function telecharger(url, fetcher) {
 function bulletinDuJour(fichier, jour) {
   try {
     const b = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    return b.date_bulletin === jour && b.exemple === false;
+    // récupéré le jour même : un bulletin du lendemain lu la veille au soir (bouton) est relu le matin
+    return b.date_bulletin === jour && b.exemple === false && !!b.recupere_le && JOUR_PARIS.format(new Date(b.recupere_le)) === jour;
   } catch {
     return false;
   }

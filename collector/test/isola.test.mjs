@@ -11,7 +11,7 @@ const IMAGE = 'https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg';
 const HTML = `<img src="/logo.jpg"><main id="contenu"><div class="acf-titre"><h1>Bulletin des pistes</h1></div>
   <div class="acf-texte"><p><img src="${IMAGE}" srcset="/mini.jpg 320w"></p></div></main>`;
 const JOUR = () => new Date('2026-12-11T23:30:00Z'); // Le 12 à Paris.
-const LIVE = JSON.stringify({ date_bulletin: '2026-12-12', exemple: false });
+const LIVE = JSON.stringify({ date_bulletin: '2026-12-12', exemple: false, recupere_le: '2026-12-12T06:30:00.000Z' });
 const exemple = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/bulletin.exemple.json', import.meta.url), 'utf8'));
 
 function dossierTemporaire(t) {
