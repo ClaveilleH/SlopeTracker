@@ -72,3 +72,19 @@ test('totaux incohérents => avertissement', () => {
   const r3 = parseBulletin(bad, png, reference);
   assert.ok(r3.avertissements.some((w) => w.startsWith('Récapitulatif')), r3.avertissements.join('|'));
 });
+
+// Bulletin du 19/12/2026 : Calaméo ne met plus d'espaces dans le texte (décalages dx à la place)
+// et la gouttière entre les tableaux de Las Donnas contient une bande bordée de traits noirs.
+test('bulletin 2026-12-19 : espaces rétablis depuis dx, pas de faux tampon FERME', () => {
+  const svg19 = fs.readFileSync(here('../../shared/exemple-bulletin-2026-12-19.svg'), 'utf8');
+  const png19 = fs.readFileSync(here('./fixtures/exemple-2026-12-19.png'));
+  const r19 = parseBulletin(svg19, png19, reference);
+  assert.equal(r19.date_bulletin, '2026-12-19');
+  assert.equal(r19.libelle_date, 'Samedi 19 Décembre 2026');
+  assert.deepEqual(r19.neige, { min_cm: 50, max_cm: 80 });
+  assert.deepEqual(r19.secteurs, { 'Las Donnas': 'ouvert', 'Sauma Longue': 'ouvert', Demandols: 'ouvert', Lieuson: 'ouvert' });
+  assert.deepEqual(r19.resume, { pistes_ouvertes: 26, remontees_ouvertes: 15 });
+  assert.deepEqual(r19.avertissements, []);
+  assert.equal(r19.pistes.riou.etat, 'fermee');
+  assert.equal(r19.remontees['rm-colombier'].etat, 'fermee');
+});
