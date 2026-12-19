@@ -12,7 +12,7 @@ const TABLEAUX = [
   { secteur: 'Saint Sauveur', pistes: [1013, 1351], remontees: [1013, 1126] },
 ];
 const RECAPS = [
-  { colonnes: [695, 748, 802, 849, 908], cases: [[698, 745], [751, 799], [852, 905]] },
+  { colonnes: [695, 748, 802, 908], cases: [[698, 745], [751, 799], [852, 905]] },
   { colonnes: [705, 758, 811, 915], cases: [[708, 754], [761, 806], [868, 912]] },
 ];
 const COULEURS = ['verte', 'bleue', 'rouge', 'noire'];
@@ -68,7 +68,7 @@ function pixels(buffer) {
   };
 }
 
-function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false) {
+function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false, minLignes = nbLignes) {
   const x0 = colonnes[0] + 4, x1 = colonnes.at(-1) - 4;
   const traits = [];
   let precedent = -Infinity;
@@ -79,7 +79,7 @@ function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false) {
     if (y > precedent + 1) traits.push(y);
     precedent = y;
   }
-  if (traits.length !== nbLignes + 1 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
+  if (traits.length > nbLignes + 1 || traits.length < minLignes + 1 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
     throw new Error(`Grille incomplète ou déplacée (${nom})`);
   }
   const y0 = traits[Number(entete)], y1 = traits.at(-1);
@@ -168,15 +168,29 @@ export function parseBulletinIsola(buffer, reference) {
     extraits.push([caseTexte]);
   };
   const pistes = {}, remontees = {};
+  const aAssocier = [];
+  const avertissements = [];
   const compteurs = { pistes: Object.fromEntries(COULEURS.map((c) => [c, 0])), remontees: Object.fromEntries(TYPES_RM.map((t) => [t, 0])) };
   for (const [kind, colonnes, n, resultats] of [['pistes', COL_PISTES, 1, pistes], ['remontees', COL_RM, 0, remontees]]) {
     const [gauche, separation, droite] = colonnes.slice(n);
     for (const table of TABLEAUX) {
       const items = reference[kind].filter((i) => i.secteur === table.secteur);
-      const lignes = grille(image, colonnes, table[kind], items.length + Number(!!table.entete), `${table.secteur}, ${kind}`, table.entete);
+      const attendu = items.length + Number(!!table.entete);
+      // remontées : jusqu'à 2 lignes peuvent manquer (le 20/12/2026, « TCD4 PELEVOS » a disparu du tableau)
+      const lignes = grille(image, colonnes, table[kind], attendu, `${table.secteur}, ${kind}`, table.entete,
+        kind === 'remontees' ? attendu - 2 : attendu);
       if (table.entete) {
         const [y0, y1] = lignes.shift();
         ajouterTexte([separation + 4, y0 + 3, droite - 4, y1 - 3], 'Ouvertes');
+      }
+      if (lignes.length < items.length) {
+        // lignes associées après l'OCR, par leur nom, dans l'ordre de la référence
+        for (const [y0, y1] of lignes) {
+          aAssocier.push({ i: extraits.length, items, kind, resultats, ouverte: lireCoche(image, [separation, y0, droite, y1], table.secteur) });
+          extraits.push([[gauche + 2, y0 + 3, separation - 3, y1 - 3]]);
+        }
+        aAssocier.push({ fin: true, items, resultats });
+        continue;
       }
       for (const [i, item] of items.entries()) {
         const [y0, y1] = lignes[i];
@@ -211,14 +225,48 @@ export function parseBulletinIsola(buffer, reference) {
       throw new Error(`Ligne « ${attendu} » illisible ou déplacée : ${textes[i] || '(vide)'}`);
     }
   }
+  // tableaux incomplets : chaque ligne lue est rapprochée de la prochaine remontée de même nom ;
+  // celles qui n'ont pas de ligne sont « absentes » (état déduit plus bas du récapitulatif si possible)
+  const absents = [];
+  let curseur = 0;
+  for (const a of aAssocier) {
+    if (a.fin) {
+      for (const item of a.items.slice(curseur)) absents.push(item);
+      curseur = 0;
+      continue;
+    }
+    const lu = cle(textes[a.i]);
+    const k = a.items.findIndex((item, j) => j >= curseur && (lu === cle(item.nom) || distance(lu, cle(item.nom)) <= tolerance(cle(item.nom))));
+    if (k < 0) throw new Error(`Ligne illisible ou inconnue : ${textes[a.i] || '(vide)'}`);
+    for (const item of a.items.slice(curseur, k)) absents.push(item);
+    const item = a.items[k];
+    a.resultats[item.id] = { etat: a.ouverte ? 'ouverte' : 'fermee', methode: 'pixels' };
+    if (a.ouverte) compteurs[a.kind][item.couleur || item.type]++;
+    curseur = k + 1;
+  }
+  for (const item of absents) {
+    remontees[item.id] = { etat: 'inconnu', methode: 'absente-du-bulletin' };
+    avertissements.push(`${item.nom} absente du bulletin`);
+  }
+
   // les chiffres seuls sont mal lus au milieu du texte (« (6) » pour « 0 ») : seconde passe limitée aux chiffres
   const chiffres = lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), ['-c', 'tessedit_char_whitelist=0123456789']);
   for (const [i, type] of TYPES_RM.entries()) {
     textes[recap + i] = `${textes[recap + i].split(' ')[0]} ${chiffres[i]}`;
     const lu = textes[recap + i].match(/^(TCD|TS|TK|TAPIS) (\d{1,2}) (\d{1,2})$/i);
     if (!lu || lu[1].toUpperCase() !== type) throw new Error(`Récapitulatif illisible (${type}) : ${textes[recap + i]}`);
-    if (Number(lu[2]) !== compteurs.remontees[type] || Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
-      throw new Error(`Compteurs incohérents avec les coches (${type} / ${COULEURS[i]})`);
+    // remontées absentes : le récapitulatif dit combien sont ouvertes, si c'est sans ambiguïté
+    const annonce = Number(lu[2]), cochees = compteurs.remontees[type];
+    const sansLigne = absents.filter((item) => item.type === type);
+    const ouvertesAbsentes = annonce - cochees;
+    if (sansLigne.length && (ouvertesAbsentes === 0 || ouvertesAbsentes === sansLigne.length)) {
+      for (const item of sansLigne) remontees[item.id] = { etat: ouvertesAbsentes ? 'ouverte' : 'fermee', methode: 'recapitulatif' };
+    } else if (ouvertesAbsentes !== 0) {
+      // le bulletin se contredit : on garde les coches, plus explicites que le récapitulatif
+      avertissements.push(`Récapitulatif : ${annonce} ${type} annoncée(s), ${cochees} cochée(s)`);
+    }
+    if (Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
+      avertissements.push(`Récapitulatif : ${lu[3]} piste(s) ${COULEURS[i]}(s) annoncée(s), ${compteurs.pistes[COULEURS[i]]} cochée(s)`);
     }
   }
 
@@ -227,7 +275,7 @@ export function parseBulletinIsola(buffer, reference) {
   return {
     date_bulletin,
     neige: { min_cm: Math.min(bas, haut), max_cm: Math.max(bas, haut) },
-    pistes, remontees,
+    pistes, remontees, avertissements,
     resume: {
       pistes_ouvertes: compter(pistes), pistes_total: reference.pistes.length,
       remontees_ouvertes: compter(remontees), remontees_total: reference.remontees.length,

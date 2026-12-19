@@ -111,3 +111,16 @@ test('accepte une image PNG du bulletin', () => {
   const png = 'https://isola2000.com/wp-content/uploads/2026/12/19-12-26-bulletin-2.png';
   assert.equal(trouverImageBulletin(HTML.replace(IMAGE, png)), png);
 });
+
+// 20/12/2026 : « TCD4 PELEVOS » a disparu du tableau ; le récapitulatif annonce 2 TCD (1 cochée) et 5 TK (6 cochés).
+test('bulletin du 20 décembre : remontée absente déduite du récapitulatif, contradictions signalées', async () => {
+  const { parseBulletinIsola } = await import('../parse-isola.mjs');
+  const reference = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/reference.json', import.meta.url), 'utf8'));
+  const b = parseBulletinIsola(fs.readFileSync(new URL('./fixtures/isola-2026-12-20.jpg', import.meta.url)), reference);
+  assert.equal(b.date_bulletin, '2026-12-20');
+  assert.deepEqual(b.remontees['rm-tcd4-pelevos'], { etat: 'ouverte', methode: 'recapitulatif' });
+  assert.equal(b.remontees['rm-tk-les-parcs'].etat, 'fermee');
+  assert.equal(b.remontees['rm-tk-plateau'].etat, 'ouverte');
+  assert.deepEqual(b.avertissements, ['TCD4 Pélevos absente du bulletin', 'Récapitulatif : 5 TK annoncée(s), 6 cochée(s)']);
+  assert.deepEqual(b.resume, { pistes_ouvertes: 28, pistes_total: 45, remontees_ouvertes: 13, remontees_total: 18 });
+});

@@ -85,7 +85,8 @@ export async function collecterIsola({
   const r = bulletin.resume;
   return {
     code: lendemain ? 5 : 0, // 5 : bulletin du lendemain déjà publié (le soir), écrit et affiché
-    message: `Isola 2000, ${bulletin.date_bulletin} : ${r.pistes_ouvertes}/${r.pistes_total} pistes, ${r.remontees_ouvertes}/${r.remontees_total} remontées → ${destination}`,
+    message: `Isola 2000, ${bulletin.date_bulletin} : ${r.pistes_ouvertes}/${r.pistes_total} pistes, ${r.remontees_ouvertes}/${r.remontees_total} remontées → ${destination}`
+      + (bulletin.avertissements?.length ? `\nAVERTISSEMENT ${bulletin.avertissements.join('\nAVERTISSEMENT ')}` : ''),
   };
 }
 
