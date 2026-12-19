@@ -43,9 +43,19 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
   "pistes":    { "<id de reference.json>": { "etat": "ouverte" | "fermee" | "inconnu", "methode": "texte" | "pixels" | "secteur-ferme" } },
   "remontees": { "<id>": { "etat": "ouverte" | "fermee" | "inconnu", "horaires": "09h00-16h30", "methode": "..." } },
   "resume": { "pistes_ouvertes": 13, "remontees_ouvertes": 8 },
+  "tarifs": {
+    "journee":      { "normal":     { "libelle": "NORMAL", "adulte": 44, "ados": 37, "enfant": 33.7 },
+                      "decouverte": { "libelle": "F.DECOUVERTE", "adulte": 30.8, "ados": 30.8, "enfant": 23.6 } },
+    "demi_journee": { "normal": { ... }, "decouverte": { ... } }
+  },
   "avertissements": ["..."]
 }
 ```
+
+- `tarifs` : tableau « TARIFS » du bulletin (euros). `libelle` = en-tête de colonne tel qu'imprimé (« NORMAL »,
+  « DF 20 % »…) ; une valeur peut être un nombre, une chaîne (« OFFERT ») ou `null` si illisible. Une cellule
+  fusionnée donne la même valeur à toutes les lignes/colonnes qu'elle couvre. Lecture texte SVG puis OCR
+  (Tesseract) ; un échec ne fait qu'ajouter un avertissement (`tarifs` peut être `null`), jamais un code non nul.
 
 - Les ids sont ceux de `shared/reference.json` (stables). Une piste du bulletin absente de la référence
   → ajoutée dans `avertissements`, jamais ignorée en silence.

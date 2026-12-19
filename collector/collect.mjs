@@ -119,6 +119,7 @@ async function main() {
       pistes: parsed.pistes,
       remontees: parsed.remontees,
       resume: parsed.resume,
+      tarifs: parsed.tarifs,
       avertissements: parsed.avertissements,
     };
 

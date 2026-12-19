@@ -2,6 +2,7 @@
 // 1) couche texte du SVG (noms, coches, horaires, date, neige, récapitulatif)
 // 2) analyse de pixels du rendu PNG pour les coches absentes du texte et le tampon « FERME »
 import { PNG } from 'pngjs';
+import { parseTarifs } from './tarifs.mjs';
 
 const PITCH = 21.9;           // pas des lignes du tableau (coordonnées SVG)
 const FIRST_ROW_DY = 43.6;    // ligne 1 d'un secteur = y de l'en-tête « Ouverte » + 43,6
@@ -266,5 +267,9 @@ export function parseBulletin(svg, pngBuffer, reference) {
     pistes_ouvertes: Object.values(pc).reduce((a, b) => a + b, 0),
     remontees_ouvertes: Object.values(lc).reduce((a, b) => a + b, 0),
   };
-  return { date_bulletin, libelle_date, neige, secteurs, pistes, remontees, resume, avertissements: warnings };
+  // --- tarifs du forfait : jamais bloquant, au pire des valeurs null et des avertissements
+  const t = parseTarifs(items, png, scale);
+  warnings.push(...t.avertissements);
+
+  return { date_bulletin, libelle_date, neige, secteurs, pistes, remontees, resume, tarifs: t.tarifs, avertissements: warnings };
 }

@@ -67,6 +67,7 @@
     $("date-bulletin").textContent = "Saison terminée";
     $("alerte").hidden = true;
     ["c-pistes", "c-rm", "c-neige"].forEach((id) => { $(id).textContent = "–"; });
+    $("forfait").hidden = true;
     $("hs-titre").textContent = "La saison est terminée à " + nomStation;
     $("hs-texte").textContent = saison.message || "À la saison prochaine !";
     const d = bulletinReel && bulletinReel.date_bulletin;
@@ -127,6 +128,26 @@
     $("c-rm").textContent = b ? ok(r) + " / " + r.length : "–";
     const n = b && b.neige;
     $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
+    afficherForfait(b && b.tarifs);
+  }
+
+  // Prix du forfait : tarif journée adulte (1re colonne du bulletin), grille complète en infobulle.
+  const prix = (v) => (typeof v === "number" ? v.toFixed(2).replace(".", ",").replace(",00", "") + " €" : v == null ? "?" : String(v).toLowerCase());
+  function afficherForfait(t) {
+    const j = t && t.journee && t.journee.normal;
+    $("forfait").hidden = !(j && j.adulte != null);
+    if ($("forfait").hidden) return;
+    $("c-forfait").textContent = prix(j.adulte);
+    const lignes = [];
+    [["journee", "Journée"], ["demi_journee", "Demi-journée"]].forEach(([k, nom]) => {
+      const s = t[k];
+      if (!s) return;
+      ["normal", "decouverte"].forEach((c) => {
+        const g = s[c];
+        if (g) lignes.push(nom + " " + (g.libelle || c).toLowerCase() + " : adulte " + prix(g.adulte) + ", ados " + prix(g.ados) + ", enfant " + prix(g.enfant));
+      });
+    });
+    $("forfait").title = lignes.join("\n");
   }
 
   // ---------- SVG ----------

@@ -88,3 +88,39 @@ test('bulletin 2026-12-19 : espaces rétablis depuis dx, pas de faux tampon FERM
   assert.equal(r19.pistes.riou.etat, 'fermee');
   assert.equal(r19.remontees['rm-colombier'].etat, 'fermee');
 });
+
+test('tarifs 2026-12-12 : cellules lues dans l\'image (OCR), OFFERT fusionné sur les deux colonnes', () => {
+  assert.deepEqual(r.tarifs, {
+    journee: {
+      normal: { libelle: 'DF 20 %', adulte: 35.2, ados: 29.6, enfant: 'OFFERT' },
+      decouverte: { libelle: 'F.DECOUVERTE', adulte: 30.8, ados: 23.6, enfant: 'OFFERT' },
+    },
+    demi_journee: {
+      normal: { libelle: 'DF 20 %', adulte: 28.2, ados: 23.7, enfant: 'OFFERT' },
+      decouverte: { libelle: 'F.DECOUVERTE', adulte: 24.6, ados: 18.9, enfant: 'OFFERT' },
+    },
+  });
+});
+
+test('tarifs 2026-12-19 : découverte commun adultes + ados, demi-journée enfant lue par OCR', () => {
+  const r19 = parseBulletin(fs.readFileSync(here('../../shared/exemple-bulletin-2026-12-19.svg'), 'utf8'),
+    fs.readFileSync(here('./fixtures/exemple-2026-12-19.png')), reference);
+  assert.deepEqual(r19.tarifs, {
+    journee: {
+      normal: { libelle: 'NORMAL', adulte: 44, ados: 37, enfant: 33.7 },
+      decouverte: { libelle: 'F.DECOUVERTE', adulte: 30.8, ados: 30.8, enfant: 23.6 },
+    },
+    demi_journee: {
+      normal: { libelle: 'NORMAL', adulte: 35.2, ados: 29.6, enfant: 27 },
+      decouverte: { libelle: 'F.DECOUVERTE', adulte: 24.6, ados: 24.6, enfant: 18.9 },
+    },
+  });
+});
+
+test('tarifs absents : null et avertissement, sans casser le reste', () => {
+  const sans = svg.replace(/>TARIFS </, '>XXXX<');
+  const r4 = parseBulletin(sans, png, reference);
+  assert.equal(r4.tarifs, null);
+  assert.ok(r4.avertissements.some((w) => w.startsWith('Tarifs')));
+  assert.deepEqual(r4.resume, { pistes_ouvertes: 13, remontees_ouvertes: 8 });
+});
