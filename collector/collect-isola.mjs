@@ -29,8 +29,8 @@ export function trouverImageBulletin(html) {
   const images = Array.from(elements(corps)).filter((el) => el.tagName === 'img' && attribut(el, 'src'));
   if (images.length !== 1) throw new Error(`Image du bulletin Isola introuvable ou ambiguë (${images.length})`);
   const image = new URL(attribut(images[0], 'src'), PAGE);
-  if (image.origin !== new URL(PAGE).origin || !/^\/wp-content\/uploads\/.+\.jpe?g$/i.test(image.pathname)) {
-    throw new Error('Adresse inattendue pour le JPEG du bulletin Isola');
+  if (image.origin !== new URL(PAGE).origin || !/^\/wp-content\/uploads\/.+\.(jpe?g|png)$/i.test(image.pathname)) {
+    throw new Error('Adresse inattendue pour l’image du bulletin Isola');
   }
   return image.href;
 }
@@ -71,8 +71,8 @@ export async function collecterIsola({
   }
   const page = await telecharger(PAGE, fetcher);
   const image = trouverImageBulletin(await page.text());
-  const jpeg = await telecharger(image, fetcher);
-  const bulletin = parseBulletinIsola(Buffer.from(await jpeg.arrayBuffer()), lireReference());
+  const fichierImage = await telecharger(image, fetcher);
+  const bulletin = parseBulletinIsola(Buffer.from(await fichierImage.arrayBuffer()), lireReference());
   const maintenant = horloge();
   const jour = JOUR_PARIS.format(maintenant);
   if (bulletin.date_bulletin !== jour) {

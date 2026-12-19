@@ -91,3 +91,23 @@ test('rejoue le JPEG officiel du 12 décembre et refuse un bulletin périmé, un
   await assert.rejects(collecterIsola({ ...options, fetcher: source(sansCocheChapelle) }), /Compteurs incohérents/);
   assert.equal(fs.readFileSync(fichier, 'utf8'), original);
 });
+
+// Depuis le 18/12/2026 : bulletin publié en PNG, récapitulatif déplacé, lignes « découverte » surlignées.
+test('bulletin PNG du 19 décembre : ouvertures conformes au récapitulatif', async () => {
+  const { parseBulletinIsola } = await import('../parse-isola.mjs');
+  const reference = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/reference.json', import.meta.url), 'utf8'));
+  const b = parseBulletinIsola(fs.readFileSync(new URL('./fixtures/isola-2026-12-19.png', import.meta.url)), reference);
+  assert.equal(b.date_bulletin, '2026-12-19');
+  assert.deepEqual(b.neige, { min_cm: 60, max_cm: 80 });
+  assert.deepEqual(b.resume, { pistes_ouvertes: 28, pistes_total: 45, remontees_ouvertes: 12, remontees_total: 18 });
+  const ouvertes = (o) => Object.entries(o).filter(([, v]) => v.etat === 'ouverte').map(([k]) => k).sort();
+  assert.deepEqual(ouvertes(b.remontees), ['rm-tapis-front-de-neige', 'rm-tcd8-mercantour', 'rm-tk-belvedere', 'rm-tk-chastillon',
+    'rm-tk-front-de-neige', 'rm-tk-plateau', 'rm-tk-roubines', 'rm-tk-saint-sauveur', 'rm-tsd6-combe-grosse', 'rm-tsd6-valette',
+    'rm-tsf2-merlier', 'rm-tsf4-marmottes']);
+  for (const id of ['petit-parc', 'le-lac', 'colonel-cuggia', 'blanchon', 'bartavelle', 'lou-mesclun']) assert.equal(b.pistes[id].etat, 'fermee', id);
+});
+
+test('accepte une image PNG du bulletin', () => {
+  const png = 'https://isola2000.com/wp-content/uploads/2026/12/19-12-26-bulletin-2.png';
+  assert.equal(trouverImageBulletin(HTML.replace(IMAGE, png)), png);
+});

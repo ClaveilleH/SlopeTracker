@@ -11,6 +11,10 @@ const TABLEAUX = [
   { secteur: 'Pélevos', pistes: [538, 968], remontees: [539, 742] },
   { secteur: 'Saint Sauveur', pistes: [1013, 1351], remontees: [1013, 1126] },
 ];
+const RECAPS = [
+  { colonnes: [695, 748, 802, 849, 908], cases: [[698, 745], [751, 799], [852, 905]] },
+  { colonnes: [705, 758, 811, 915], cases: [[708, 754], [761, 806], [868, 912]] },
+];
 const COULEURS = ['verte', 'bleue', 'rouge', 'noire'];
 const TYPES_RM = ['TCD', 'TS', 'TK', 'TAPIS'];
 const MOIS = 'janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ');
@@ -18,13 +22,36 @@ const JOURS = 'dimanche lundi mardi mercredi jeudi vendredi samedi'.split(' ');
 const sansAccents = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const cle = (texte) => sansAccents(texte).replace(/[^a-z0-9]/g, '');
 const VARIANTES_OCR = {
-  jomartin: '1omartin', ouvertes: 'quvertes', stadedeslalom: 'stadedeslalcm', tsf4marmottes: 'tsf4amarmottes',
+  jomartin: '1omartin', ouvertes: ['quvertes', 'guvertes'], stadedeslalom: 'stadedeslalcm', tsf4marmottes: 'tsf4amarmottes',
 };
 
+// Le bulletin est publié en JPEG ou, depuis le 18/12/2026, en PNG (même mise en page, 1654x2338).
+// Distance d'édition (Levenshtein) : l'OCR confond parfois une lettre (« PARES » pour « PARCS »).
+function distance(a, b) {
+  let ligne = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const suivante = [i];
+    for (let j = 1; j <= b.length; j++) {
+      suivante[j] = Math.min(ligne[j] + 1, suivante[j - 1] + 1, ligne[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    ligne = suivante;
+  }
+  return ligne[b.length];
+}
+// une lettre fausse tolérée à partir de 5 caractères, deux à partir de 12
+const tolerance = (mot) => (mot.length >= 12 ? 2 : mot.length >= 5 ? 1 : 0);
+
+function decoder(buffer) {
+  if (buffer[0] === 0x89 && buffer.subarray(1, 4).toString('latin1') === 'PNG') {
+    const png = PNG.sync.read(buffer);
+    if (png.width * png.height > 12e6) throw new Error('Bulletin Isola trop grand');
+    return png;
+  }
+  return jpeg.decode(buffer, { maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false });
+}
+
 function pixels(buffer) {
-  const { width, height, data } = jpeg.decode(buffer, {
-    maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false,
-  });
+  const { width, height, data } = decoder(buffer);
   if (width < LARGEUR || Math.abs(width / height - LARGEUR / HAUTEUR) > 0.015) {
     throw new Error('Dimensions du bulletin Isola inattendues');
   }
@@ -86,7 +113,7 @@ function lireCoche(image, [gauche, haut, droite, bas], nom) {
 }
 
 // Une seule passe Tesseract. Chaque extrait occupe sa propre ligne, y compris si l'OCR ne lit rien.
-function lireTextes(image, extraits) {
+function lireTextes(image, extraits, options = []) {
   const pas = 56;
   const bande = new PNG({ width: 670, height: extraits.length * pas });
   bande.data.fill(255);
@@ -106,7 +133,7 @@ function lireTextes(image, extraits) {
       debutX += w + 13;
     }
   }
-  const ocr = spawnSync('tesseract', ['stdin', 'stdout', '-l', 'eng', '--dpi', '300', '--psm', '6', 'tsv'], {
+  const ocr = spawnSync('tesseract', ['stdin', 'stdout', '-l', 'eng', '--dpi', '300', '--psm', '6', ...options, 'tsv'], {
     input: PNG.sync.write(bande), encoding: 'utf8', timeout: 20000,
   });
   if (ocr.error) throw new Error(`Tesseract indisponible : ${ocr.error.message}`);
@@ -162,21 +189,32 @@ export function parseBulletinIsola(buffer, reference) {
   }
 
   const recap = extraits.length;
-  const [, ...lignesRecap] = grille(image, [705, 758, 811, 915], [832, 945], 5, 'récapitulatif', true);
-  for (const [y0, y1] of lignesRecap) {
-    extraits.push([[708, y0 + 3, 754, y1 - 3], [761, y0 + 3, 806, y1 - 3], [868, y0 + 3, 912, y1 - 3]]);
+  // Position du récapitulatif « RM OUVERTES / PISTES » : mise en page depuis le 18/12/2026, puis l'ancienne.
+  let lignesRecap = null, cellules = null;
+  for (const { colonnes, cases } of RECAPS) {
+    try {
+      [, ...lignesRecap] = grille(image, colonnes, [832, 945], 5, 'récapitulatif', true);
+      cellules = cases;
+      break;
+    } catch (err) {
+      if (colonnes === RECAPS.at(-1).colonnes) throw err;
+    }
   }
+  for (const [y0, y1] of lignesRecap) extraits.push(cellules.map(([g, d]) => [g, y0 + 3, d, y1 - 3]));
   const textes = lireTextes(image, extraits);
   const date_bulletin = lireDate(textes[0]);
   const neige = sansAccents(textes[1]).match(/^bas\s+(\d{1,3})\s*cm\s+haut\s+(\d{1,3})\s*cm$/);
   if (!neige) throw new Error(`Enneigement illisible : ${textes[1]}`);
   for (const { i, attendu } of textesAttendus) {
     const lu = cle(textes[i]), normalise = cle(attendu);
-    if (lu !== normalise && lu !== VARIANTES_OCR[normalise]) {
+    if (lu !== normalise && ![VARIANTES_OCR[normalise]].flat().includes(lu) && distance(lu, normalise) > tolerance(normalise)) {
       throw new Error(`Ligne « ${attendu} » illisible ou déplacée : ${textes[i] || '(vide)'}`);
     }
   }
+  // les chiffres seuls sont mal lus au milieu du texte (« (6) » pour « 0 ») : seconde passe limitée aux chiffres
+  const chiffres = lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), ['-c', 'tessedit_char_whitelist=0123456789']);
   for (const [i, type] of TYPES_RM.entries()) {
+    textes[recap + i] = `${textes[recap + i].split(' ')[0]} ${chiffres[i]}`;
     const lu = textes[recap + i].match(/^(TCD|TS|TK|TAPIS) (\d{1,2}) (\d{1,2})$/i);
     if (!lu || lu[1].toUpperCase() !== type) throw new Error(`Récapitulatif illisible (${type}) : ${textes[recap + i]}`);
     if (Number(lu[2]) !== compteurs.remontees[type] || Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
