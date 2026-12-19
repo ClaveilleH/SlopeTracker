@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Wrapper cron du collecteur : charge l'env, journalise, alerte si code != 0.
 # Config optionnelle dans deploy/collect.env (ou $AURON_ENV_FILE) :
-#   AURON_OUT_DIR, AURON_CHROMIUM, AURON_LOG, AURON_ALERT_CMD (ex. 'mail -s "Auron collecteur" moi@example.org')
+#   AURON_OUT_DIR, AURON_CHROMIUM, AURON_LOG, AURON_ALERT_CMD (ex. 'mail -s "Auron collecteur" moi@example.org' ;
+#   sans elle, les alertes partent sur AURON_DISCORD_WEBHOOK, au plus une par jour et par code : deploy/alerte.sh)
 #   AURON_DISCORD_WEBHOOK  URL secrète du webhook : si défini, la carte du jour est postée sur Discord après
 #                          une collecte réussie (code 0), une seule fois par date. Un échec Discord est
 #                          journalisé et alerté (AURON_ALERT_CMD) mais ne change pas le code de sortie.
@@ -19,34 +20,36 @@ LOG="${AURON_LOG:-$ROOT/collector/collect.log}"
 mkdir -p "$(dirname "$LOG")"
 
 cd "$ROOT/collector" || exit 1
-node collect.mjs "$@" >>"$LOG" 2>&1
-code=$?
+SORTIE=$(mktemp)
+node collect.mjs "$@" 2>&1 | tee "$SORTIE" >>"$LOG"
+code=${PIPESTATUS[0]}
 
 if [ "$code" -ne 0 ]; then
   case "$code" in
     2) why="bulletin pas à jour" ;;
     3) why="états inconnus" ;;
+    4) why="date du bulletin illisible : mise en page changée ?" ;;
     *) why="erreur technique" ;;
   esac
-  msg="Auron collecteur : code $code ($why) le $(date '+%F %H:%M') - voir $LOG"
-  echo "$msg" >>"$LOG"
+  msg="Auron collecteur : code $code ($why) le $(TZ=Europe/Paris date '+%F %H:%M')"
+  echo "$msg - voir $LOG" >>"$LOG"
   # AURON_NO_ALERT_CODES="2" : pas d'alerte pour ces codes (essais matinaux où le bulletin peut être en retard)
-  case " ${AURON_NO_ALERT_CODES:-} " in *" $code "*) exit "$code" ;; esac
-  if [ -n "${AURON_ALERT_CMD:-}" ]; then
-    # le message est passé en argument $1 et sur stdin de la commande
-    printf '%s\n' "$msg" | bash -c "$AURON_ALERT_CMD" auron-alert "$msg" || echo "Échec de AURON_ALERT_CMD" >>"$LOG"
-  fi
+  case " ${AURON_NO_ALERT_CODES:-} " in
+    *" $code "*) ;;
+    *) detail=$(grep -E 'AVERTISSEMENT|ERREUR|pas à jour' "$SORTIE" | sed -E 's/^[0-9T:.-]+Z //' | head -6)
+       "$ROOT/deploy/alerte.sh" "auron-$code" "$msg${detail:+
+$detail}" >>"$LOG" 2>&1 || echo "Échec de l'alerte" >>"$LOG" ;;
+  esac
 fi
+rm -f "$SORTIE"
 
 if [ "$code" -eq 0 ] && [ -n "${AURON_DISCORD_WEBHOOK:-}" ]; then
   node discord.mjs >>"$LOG" 2>&1
   dcode=$?
   if [ "$dcode" -ne 0 ]; then
-    msg="Auron collecteur : échec de l'envoi Discord (code $dcode) le $(date '+%F %H:%M') - voir $LOG"
+    msg="Auron collecteur : échec de l'envoi Discord (code $dcode) le $(TZ=Europe/Paris date '+%F %H:%M') - voir $LOG"
     echo "$msg" >>"$LOG"
-    if [ -n "${AURON_ALERT_CMD:-}" ]; then
-      printf '%s\n' "$msg" | bash -c "$AURON_ALERT_CMD" auron-alert "$msg" || echo "Échec de AURON_ALERT_CMD" >>"$LOG"
-    fi
+    "$ROOT/deploy/alerte.sh" "auron-discord" "$msg" >>"$LOG" 2>&1 || echo "Échec de l'alerte" >>"$LOG"
   fi
 fi
 exit "$code"

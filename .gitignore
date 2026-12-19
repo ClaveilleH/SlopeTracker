@@ -9,3 +9,6 @@ site/data/archive/
 deploy/collect.env
 work/
 site/data/carte-du-jour.png
+# Marques locales du collecteur (collecte réussie du jour, alertes déjà envoyées)
+collector/.ok-*
+collector/.alerte-*
