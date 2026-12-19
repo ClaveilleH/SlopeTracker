@@ -39,6 +39,7 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
   "recupere_le": "2026-12-12T07:05:12+01:00",
   "source": { "bkcode": "0054275170a40615b3662", "key": "261211162220-...", "publie_le": "2026-12-11T16:22:20" },
   "neige": { "min_cm": 40, "max_cm": 50 },
+  "avalanche": { "niveau": 3, "libelle": "marqué" },
   "secteurs": { "Las Donnas": "ouvert", "Sauma Longue": "ouvert", "Demandols": "ouvert", "Lieuson": "ferme" },
   "pistes":    { "<id de reference.json>": { "etat": "ouverte" | "fermee" | "inconnu", "methode": "texte" | "pixels" | "secteur-ferme" } },
   "remontees": { "<id>": { "etat": "ouverte" | "fermee" | "inconnu", "horaires": "09h00-16h30", "methode": "..." } },
@@ -52,6 +53,8 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
 }
 ```
 
+- `avalanche` : risque d'avalanche du bulletin, échelle européenne 1 (faible) à 5 (très fort) ; `null` si
+  introuvable (avertissement, jamais bloquant). Même champ dans le bulletin d'Isola.
 - `tarifs` : tableau « TARIFS » du bulletin (euros). `libelle` = en-tête de colonne tel qu'imprimé (« NORMAL »,
   « DF 20 % »…) ; une valeur peut être un nombre, une chaîne (« OFFERT ») ou `null` si illisible. Une cellule
   fusionnée donne la même valeur à toutes les lignes/colonnes qu'elle couvre. Lecture texte SVG puis OCR

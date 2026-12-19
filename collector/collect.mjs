@@ -116,6 +116,7 @@ async function main() {
       recupere_le: localIso(),
       source,
       neige: parsed.neige,
+      avalanche: parsed.avalanche,
       secteurs: parsed.secteurs,
       pistes: parsed.pistes,
       remontees: parsed.remontees,

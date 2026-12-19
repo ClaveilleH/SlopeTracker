@@ -11,6 +11,7 @@ const TABLEAUX = [
   { secteur: 'Pélevos', pistes: [538, 968], remontees: [539, 742] },
   { secteur: 'Saint Sauveur', pistes: [1013, 1351], remontees: [1013, 1126] },
 ];
+const RISQUES = { 1: 'faible', 2: 'limité', 3: 'marqué', 4: 'fort', 5: 'très fort' };
 const RECAPS = [
   { colonnes: [695, 748, 802, 908], cases: [[698, 745], [751, 799], [852, 905]] },
   { colonnes: [705, 758, 811, 915], cases: [[708, 754], [761, 806], [868, 912]] },
@@ -161,7 +162,8 @@ function lireDate(texte) {
 
 export function parseBulletinIsola(buffer, reference) {
   const image = pixels(buffer);
-  const extraits = [[[345, 66, 665, 92]], [[370, 113, 655, 135]]];
+  // 0 date, 1 neige, 2 risque d'avalanche (« 3/5 MARQUÉ » sous le pictogramme)
+  const extraits = [[[345, 66, 665, 92]], [[370, 113, 655, 135]], [[430, 304, 640, 328]]];
   const textesAttendus = [];
   const ajouterTexte = (caseTexte, attendu) => {
     textesAttendus.push({ i: extraits.length, attendu });
@@ -270,11 +272,17 @@ export function parseBulletinIsola(buffer, reference) {
     }
   }
 
+  // risque d'avalanche : jamais bloquant
+  const ra = textes[2].match(/([1-5])\s*[/l|]\s*5/);
+  const avalanche = ra ? { niveau: +ra[1], libelle: RISQUES[+ra[1]] } : null;
+  if (!avalanche) avertissements.push(`Risque d'avalanche illisible : ${textes[2] || '(vide)'}`);
+
   const [bas, haut] = neige.slice(1).map(Number);
   const compter = (items) => Object.values(items).filter((i) => i.etat === 'ouverte').length;
   return {
     date_bulletin,
     neige: { min_cm: Math.min(bas, haut), max_cm: Math.max(bas, haut) },
+    avalanche,
     pistes, remontees, avertissements,
     resume: {
       pistes_ouvertes: compter(pistes), pistes_total: reference.pistes.length,

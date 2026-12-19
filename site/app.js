@@ -76,6 +76,7 @@
     $("alerte").hidden = true;
     ["c-pistes", "c-rm", "c-neige"].forEach((id) => { $(id).textContent = "–"; });
     $("forfait").hidden = true;
+    $("avalanche").hidden = true;
     $("par-couleur").hidden = true;
     $("hs-titre").textContent = "La saison est terminée à " + nomStation;
     $("hs-texte").textContent = saison.message || "À la saison prochaine !";
@@ -141,6 +142,7 @@
     const n = b && b.neige;
     $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
     afficherForfait(b && b.tarifs);
+    afficherAvalanche(b && b.avalanche);
     afficherParCouleur(b ? p : null);
   }
 
@@ -159,6 +161,17 @@
       li.append(i, b, "/" + de.length + " " + nom);
       ul.appendChild(li);
     });
+  }
+
+  // Risque d'avalanche (échelle européenne 1 à 5)
+  function afficherAvalanche(a) {
+    const ok = !!(a && a.niveau >= 1 && a.niveau <= 5);
+    $("avalanche").hidden = !ok;
+    if (!ok) return;
+    $("c-avalanche").textContent = a.niveau + "/5";
+    $("ava-pastille").className = "ava ava-" + a.niveau;
+    $("ava-libelle").textContent = "avalanche" + (a.libelle ? " · " + a.libelle : "");
+    $("avalanche").title = "Risque d’avalanche " + a.niveau + " sur 5" + (a.libelle ? " (" + a.libelle + ")" : "") + " d’après le bulletin de la station";
   }
 
   // Prix du forfait : tarif journée adulte (1re colonne du bulletin), grille complète en infobulle.

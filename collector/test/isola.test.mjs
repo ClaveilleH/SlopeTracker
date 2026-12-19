@@ -99,6 +99,7 @@ test('bulletin PNG du 19 décembre : ouvertures conformes au récapitulatif', as
   const b = parseBulletinIsola(fs.readFileSync(new URL('./fixtures/isola-2026-12-19.png', import.meta.url)), reference);
   assert.equal(b.date_bulletin, '2026-12-19');
   assert.deepEqual(b.neige, { min_cm: 60, max_cm: 80 });
+  assert.deepEqual(b.avalanche, { niveau: 3, libelle: 'marqué' });
   assert.deepEqual(b.resume, { pistes_ouvertes: 28, pistes_total: 45, remontees_ouvertes: 12, remontees_total: 18 });
   const ouvertes = (o) => Object.entries(o).filter(([, v]) => v.etat === 'ouverte').map(([k]) => k).sort();
   assert.deepEqual(ouvertes(b.remontees), ['rm-tapis-front-de-neige', 'rm-tcd8-mercantour', 'rm-tk-belvedere', 'rm-tk-chastillon',
@@ -118,6 +119,7 @@ test('bulletin du 20 décembre : remontée absente déduite du récapitulatif, c
   const reference = JSON.parse(fs.readFileSync(new URL('../../site/data/isola-2000/reference.json', import.meta.url), 'utf8'));
   const b = parseBulletinIsola(fs.readFileSync(new URL('./fixtures/isola-2026-12-20.jpg', import.meta.url)), reference);
   assert.equal(b.date_bulletin, '2026-12-20');
+  assert.deepEqual(b.avalanche, { niveau: 3, libelle: 'marqué' });
   assert.deepEqual(b.remontees['rm-tcd4-pelevos'], { etat: 'ouverte', methode: 'recapitulatif' });
   assert.equal(b.remontees['rm-tk-les-parcs'].etat, 'fermee');
   assert.equal(b.remontees['rm-tk-plateau'].etat, 'ouverte');

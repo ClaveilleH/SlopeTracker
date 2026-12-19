@@ -19,6 +19,7 @@ test('date, neige, secteurs', () => {
   assert.equal(r.date_bulletin, '2026-12-12');
   assert.equal(r.libelle_date, 'Samedi 12 Décembre 2026');
   assert.deepEqual(r.neige, { min_cm: 40, max_cm: 50 });
+  assert.deepEqual(r.avalanche, { niveau: 1, libelle: 'faible' });
   assert.deepEqual(r.secteurs, { 'Las Donnas': 'ouvert', 'Sauma Longue': 'ouvert', Demandols: 'ouvert', Lieuson: 'ferme' });
 });
 
@@ -82,6 +83,7 @@ test('bulletin 2026-12-19 : espaces rétablis depuis dx, pas de faux tampon FERM
   assert.equal(r19.date_bulletin, '2026-12-19');
   assert.equal(r19.libelle_date, 'Samedi 19 Décembre 2026');
   assert.deepEqual(r19.neige, { min_cm: 50, max_cm: 80 });
+  assert.deepEqual(r19.avalanche, { niveau: 3, libelle: 'marqué' });
   assert.deepEqual(r19.secteurs, { 'Las Donnas': 'ouvert', 'Sauma Longue': 'ouvert', Demandols: 'ouvert', Lieuson: 'ouvert' });
   assert.deepEqual(r19.resume, { pistes_ouvertes: 26, remontees_ouvertes: 15 });
   assert.deepEqual(r19.avertissements, []);
