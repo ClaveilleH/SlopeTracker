@@ -64,6 +64,15 @@ export function construireHtml({ bulletin, reference, traces, libelles, fondData
   ].filter((i) => (pts[i.id] || []).length >= 2);
   const d = (i) => 'M' + pts[i.id].map((p) => p.join(' ')).join('L');
   const etat = (i) => i.e?.etat || 'inconnu';
+  // remontée : câble + motif du type (mêmes familles que le site : cabines, pylônes, perches, pointillés)
+  const motifRm = (chemin, type, coul, k, attr = '') => {
+    const t = String(type || '').toUpperCase();
+    const p = (w, extra = '') => `<path d="${chemin}" stroke="${coul}" stroke-width="${w * k}"${extra}${attr}/>`;
+    if (t === 'TPH' || t.startsWith('TC')) return p(4.6) + p(11, ` style="stroke-linecap:butt" stroke-dasharray="${9 * k} 26"`);
+    if (t.startsWith('TK')) return p(3) + p(13, ` style="stroke-linecap:butt" stroke-dasharray="${2.8 * k} 16"`);
+    if (t.startsWith('TAPIS')) return p(4, ' stroke-dasharray="0.1 7"');
+    return p(3.6) + p(9, ' stroke-dasharray="0 26"');
+  };
   let fermees = '', pistes = '', rms = '';
   for (const i of items) {
     const ouv = etat(i) === 'ouverte';
@@ -71,8 +80,8 @@ export function construireHtml({ bulletin, reference, traces, libelles, fondData
       if (ouv) pistes += `<path d="${d(i)}" stroke="#fff" stroke-width="12" stroke-opacity=".95"/><path d="${d(i)}" stroke="${COUL[i.couleur] || COUL.autre}" stroke-width="7"/>`;
       else fermees += `<path d="${d(i)}" stroke="#5d6874" stroke-width="2.6" stroke-opacity=".5"${etat(i) === 'inconnu' ? ' stroke-dasharray="4 6"' : ''}/>`;
     } else if (ouv) {
-      rms += `<path d="${d(i)}" stroke="#fff" stroke-width="8" stroke-opacity=".85"/><path d="${d(i)}" stroke="#10161d" stroke-width="3.6"/><path d="${d(i)}" stroke="#10161d" stroke-width="9" stroke-dasharray="0 26"/>`;
-    } else fermees += `<path d="${d(i)}" stroke="#6b7682" stroke-width="2" stroke-opacity=".55"/>`;
+      rms += `<path d="${d(i)}" stroke="#fff" stroke-width="8" stroke-opacity=".85"/>` + motifRm(d(i), i.type, '#10161d', 1);
+    } else fermees += motifRm(d(i), i.type, '#6b7682', 0.6, ' stroke-opacity=".55"');
   }
   const labs = (libelles.libelles || []).map((l) => {
     const y = l.alt ? l.y - 4 : l.y;
@@ -117,6 +126,7 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 .c{background:#0b4f8a;color:#fff;border-radius:16px;padding:12px 26px;text-align:center;min-width:170px}
 .c b{display:block;font-size:46px;line-height:1.1}.c span{font-size:19px;opacity:.9}
 .leg{position:absolute;left:40px;bottom:30px;background:rgba(255,255,255,.92);border-radius:14px;padding:12px 20px;display:flex;gap:22px;font-size:21px;color:#27384a;align-items:center}
+.leg .ico{position:static;width:44px;height:14px;vertical-align:middle;margin-right:8px}
 .leg i{display:inline-block;width:34px;height:8px;border-radius:4px;vertical-align:middle;margin-right:8px}
 .src{position:absolute;right:30px;bottom:14px;font-size:15px;color:#45566a}
 </style>
@@ -124,7 +134,7 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 <svg id="svg" viewBox="0 0 ${W} ${H}"><g>${fermees}</g><g>${labs}</g><g>${pistes}</g><g>${rms}</g><g id="noms"></g></svg>
 <div class="titre"><h1>Auron <span>pistes ouvertes</span></h1><p>${esc(libDate(bulletin))}</p></div>
 <div class="cpts">${cpt(`${pO} / ${reference.pistes.length}`, 'pistes ouvertes')}${cpt(`${rO} / ${reference.remontees.length}`, 'remontées ouvertes')}${cpt(neige, 'neige')}</div>
-<div class="leg"><span><i style="background:#1fa24a"></i>Verte</span><span><i style="background:#1a73e8"></i>Bleue</span><span><i style="background:#e02424"></i>Rouge</span><span><i style="background:#111"></i>Noire</span><span><i style="background:#10161d;height:4px"></i>Remontée ouverte</span><span><i style="background:#8a949f;height:3px"></i>Fermée</span></div>
+<div class="leg"><span><i style="background:#1fa24a"></i>Verte</span><span><i style="background:#1a73e8"></i>Bleue</span><span><i style="background:#e02424"></i>Rouge</span><span><i style="background:#111"></i>Noire</span><span><svg class="ico" viewBox="0 0 44 14"><g fill="none" stroke="#10161d"><path d="M2 7H42" stroke-width="4"/><path d="M2 7H42" stroke-width="10" stroke-dasharray="7 9" style="stroke-linecap:butt"/></g></svg>Télécabine</span><span><svg class="ico" viewBox="0 0 44 14"><g fill="none" stroke="#10161d"><path d="M2 7H42" stroke-width="3"/><path d="M4 7H42" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 12"/></g></svg>Télésiège</span><span><svg class="ico" viewBox="0 0 44 14"><g fill="none" stroke="#10161d"><path d="M2 7H42" stroke-width="2.5"/><path d="M4 7H42" stroke-width="12" stroke-dasharray="2.5 9" style="stroke-linecap:butt"/></g></svg>Téléski</span><span><i style="background:#8a949f;height:3px"></i>Fermée</span></div>
 <div class="src">Bulletin officiel d'Auron · tracés approximatifs · site non officiel</div>
 <script>${labelsJs.replace(/<\/script/gi, '<\\/script')}</script>
 <script>${NOMS_JS.replace('__DONNEES__', () => JSON.stringify(donneesNoms).replace(/</g, '\\u003c'))}</script>

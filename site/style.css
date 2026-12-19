@@ -68,11 +68,27 @@ svg{--u:1}
 .trace.ferme,.trace.inconnu{stroke:#5d6874;stroke-width:calc(var(--u) * 2px);opacity:.5}
 .trace.inconnu{stroke-dasharray:calc(var(--u) * 3px) calc(var(--u) * 5px)}
 .halo.ferme,.halo.inconnu{stroke-opacity:0}
-/* remontées : noir + pylônes */
+/* remontées : câble noir + motif selon le type (marques) ; fermées : même motif, gris discret */
 .trace.rm{stroke:#10161d;stroke-width:calc(var(--u) * 3px)}
-.pylones{fill:none;stroke:#10161d;stroke-width:calc(var(--u) * 8px);stroke-linecap:round;stroke-dasharray:0 calc(var(--u) * 22px)}
-.trace.rm.ferme,.trace.rm.inconnu{stroke:#6b7682;stroke-width:calc(var(--u) * 1.8px);stroke-dasharray:none;opacity:.55}
+.trace.rm.f-cabine{stroke-width:calc(var(--u) * 4px)}
+.trace.rm.f-teleski{stroke-width:calc(var(--u) * 2.5px)}
+.trace.rm.f-tapis{stroke-width:calc(var(--u) * 3.5px);stroke-dasharray:calc(var(--u) * .1px) calc(var(--u) * 6px)}
+.marques{fill:none;stroke:#10161d;stroke-linecap:butt}
+.marques.f-siege{stroke-width:calc(var(--u) * 8px);stroke-linecap:round;stroke-dasharray:0 calc(var(--u) * 22px)}
+.marques.f-cabine{stroke-width:calc(var(--u) * 10px);stroke-dasharray:calc(var(--u) * 8px) calc(var(--u) * 24px)}
+.marques.f-teleski{stroke-width:calc(var(--u) * 12px);stroke-dasharray:calc(var(--u) * 2.5px) calc(var(--u) * 15px)}
+.marques.f-tapis,.marques.f-autre{display:none}
+.trace.rm.ferme,.trace.rm.inconnu{stroke:#6b7682;stroke-width:calc(var(--u) * 1.8px);opacity:.55}
+.trace.rm.f-tapis.ferme,.trace.rm.f-tapis.inconnu{stroke-width:calc(var(--u) * 2.5px)}
+.marques.ferme,.marques.inconnu{stroke:#6b7682;opacity:.55}
+.marques.f-siege.ferme,.marques.f-siege.inconnu{stroke-width:calc(var(--u) * 5px)}
+.marques.f-cabine.ferme,.marques.f-cabine.inconnu{stroke-width:calc(var(--u) * 6px);stroke-dasharray:calc(var(--u) * 5px) calc(var(--u) * 24px)}
+.marques.f-teleski.ferme,.marques.f-teleski.inconnu{stroke-width:calc(var(--u) * 8px);stroke-dasharray:calc(var(--u) * 1.8px) calc(var(--u) * 15px)}
 .halo.rm.ferme,.halo.rm.inconnu{stroke-opacity:0}
+/* légende : mêmes motifs, en blanc sur l'en-tête */
+.ico-rm{width:2.1rem;height:.8rem;overflow:visible;--u:.42}
+.legende .ico-rm .trace.rm,.legende .ico-rm .marques{stroke:#fff}
+.legende .ico-rm .marques.f-siege{stroke-dasharray:0 calc(var(--u) * 26px)}
 .libelles{pointer-events:none}
 .lib{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle;fill:#27384a;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-linejoin:round;stroke-width:calc(var(--u) * 3px);font-size:calc(var(--u) * 10.5px)}
 .lib .alt{font-weight:400;font-size:.9em;fill:#51647a}

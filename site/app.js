@@ -11,6 +11,19 @@
   const nomStation = isola ? "Isola 2000" : "Auron";
   const donnees = isola ? "data/isola-2000/" : "data/";
   const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
+  // familles de remontées, dessinées différemment sur la carte (voir .marques dans style.css)
+  const famille = (type) => {
+    const t = String(type || "").toUpperCase();
+    if (t === "TPH" || t.startsWith("TC")) return "cabine";
+    if (t.startsWith("TS")) return "siege";
+    if (t.startsWith("TK")) return "teleski";
+    if (t.startsWith("TAPIS")) return "tapis";
+    return "autre";
+  };
+  const NOM_TYPE = (type) => {
+    const t = String(type || "").toUpperCase();
+    return t === "TPH" ? "Téléphérique" : { cabine: "Télécabine", siege: "Télésiège", teleski: "Téléski", tapis: "Tapis", autre: "Remontée" }[famille(t)];
+  };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
   const S = { libelles: [], nomsPistes: {}, cleLib: "", contexte: [], planOfficiel: false, ref: null, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
@@ -213,13 +226,14 @@
     for (const it of S.items.slice().sort(ordre)) {
       if (!it.segments.length || !vis(it)) continue;
       const d = it.segments.map(chemin).join(" ");
-      const cls = it.kind === "rm" ? "rm" : "piste";
+      const cls = it.kind === "rm" ? "rm f-" + famille(it.type) : "piste";
       const etat = it.etat === "ouverte" ? "" : it.etat === "fermee" ? "ferme" : "inconnu";
       const g = mk("g");
       const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
       const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
       g.append(halo, tr);
-      if (it.kind === "rm" && it.etat === "ouverte") g.append(mk("path", { d, class: "pylones" }));
+      // motif du type (cabines, pylônes, perches, pointillés), en gris discret si fermée
+      if (it.kind === "rm") g.append(mk("path", { d, class: ["marques", "f-" + famille(it.type), etat].join(" ") }));
       g.dataset.id = it.id;
       (it.kind === "rm" ? gR : it.etat === "ouverte" ? gP : gF).append(g);
       const hit = mk("path", { d, class: "hit" });
@@ -310,12 +324,13 @@
     const q = [];
     const t = document.createElement("div");
     const l1 = document.createElement("div"); l1.className = "ligne";
-    const nom = document.createElement("strong"); nom.textContent = (it.kind === "rm" ? "Remontée " : "") + titre(it.nom);
+    const nom = document.createElement("strong"); nom.textContent = titre(it.nom);
     const bd = document.createElement("span"); bd.className = "badge " + it.etat; bd.textContent = ETATS[it.etat];
     l1.append(nom, bd);
     const l2 = document.createElement("div"); l2.className = "sous";
     const parts = [];
     if (it.kind === "piste") parts.push("Piste " + (COULEURS[it.couleur] || it.couleur || "").toLowerCase());
+    else parts.push(NOM_TYPE(it.type));
     parts.push("secteur " + it.secteur);
     if (it.kind === "rm" && it.horaires) parts.push("horaires " + it.horaires);
     if (it.note) parts.push(it.note);
@@ -380,6 +395,7 @@
           const sm2 = document.createElement("small");
           const bits = [];
           if (it.kind === "piste") bits.push(COULEURS[it.couleur]);
+          else bits.push(NOM_TYPE(it.type));
           if (it.horaires) bits.push(it.horaires);
           sm2.textContent = bits.join(" · ");
           if (!it.segments.length) { const s = document.createElement("span"); s.className = "sans"; s.textContent = (bits.length ? " · " : "") + "pas sur la carte"; sm2.append(s); }
