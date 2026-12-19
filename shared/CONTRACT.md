@@ -62,5 +62,6 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
 - Le collecteur écrit d'abord dans un fichier temporaire puis renomme (écriture atomique), et archive
   une copie `site/data/archive/AAAA-MM-JJ.json` + le PNG du bulletin `site/data/archive/AAAA-MM-JJ.png`.
 - Si la date du bulletin n'est pas celle du jour, ou s'il reste des `inconnu`, le JSON est quand même
-  écrit mais le code de sortie est non nul (2 = bulletin pas à jour, 3 = états inconnus, 4 = date illisible, donc mise en page à revoir) pour que cron
+  écrit mais le code de sortie est non nul (2 = bulletin pas à jour, 3 = états inconnus, 4 = date illisible, donc mise en page à revoir ;
+  5 = bulletin du lendemain déjà publié, le soir : écrit, sans alerte ni Discord) pour que cron
   alerte (`deploy/alerte.sh` : `AURON_ALERT_CMD`, sinon le webhook Discord ; au plus une alerte par jour et par code).

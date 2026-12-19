@@ -24,7 +24,7 @@ SORTIE=$(mktemp)
 node collect.mjs "$@" 2>&1 | tee "$SORTIE" >>"$LOG"
 code=${PIPESTATUS[0]}
 
-if [ "$code" -ne 0 ]; then
+if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
   case "$code" in
     2) why="bulletin pas à jour" ;;
     3) why="états inconnus" ;;

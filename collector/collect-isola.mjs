@@ -75,7 +75,8 @@ export async function collecterIsola({
   const bulletin = parseBulletinIsola(Buffer.from(await fichierImage.arrayBuffer()), lireReference());
   const maintenant = horloge();
   const jour = JOUR_PARIS.format(maintenant);
-  if (bulletin.date_bulletin !== jour) {
+  const lendemain = bulletin.date_bulletin > jour;
+  if (bulletin.date_bulletin !== jour && !lendemain) {
     return { code: 2, message: `Bulletin Isola daté du ${bulletin.date_bulletin} (attendu ${jour}).` };
   }
   publier(dossier, destination, {
@@ -83,7 +84,7 @@ export async function collecterIsola({
   });
   const r = bulletin.resume;
   return {
-    code: 0,
+    code: lendemain ? 5 : 0, // 5 : bulletin du lendemain déjà publié (le soir), écrit et affiché
     message: `Isola 2000, ${bulletin.date_bulletin} : ${r.pistes_ouvertes}/${r.pistes_total} pistes, ${r.remontees_ouvertes}/${r.remontees_total} remontées → ${destination}`,
   };
 }

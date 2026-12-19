@@ -18,7 +18,7 @@ if [ "$station" = isola ]; then
   sortie=$(node "$ROOT/collector/collect-isola.mjs" $opt 2>&1); code=$?
   printf '%s\n' "$sortie"
   # code 2 (bulletin pas encore publié) : alerte seulement au dernier essai, à 10h
-  if [ "$code" -ne 0 ] && { [ "$code" -ne 2 ] || [ "$heure" -ge 10 ]; }; then
+  if [ "$code" -ne 0 ] && [ "$code" -ne 5 ] && { [ "$code" -ne 2 ] || [ "$heure" -ge 10 ]; }; then
     "$ROOT/deploy/alerte.sh" "isola-$code" "Isola collecteur : code $code le $(TZ=Europe/Paris date '+%F %H:%M')
 $(printf '%s\n' "$sortie" | sed -E 's/^[0-9T:.-]+Z //' | tail -3)"
   fi

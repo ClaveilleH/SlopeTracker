@@ -19,6 +19,7 @@ const MESSAGES = {
   2: 'Le bulletin du jour n’est pas encore publié par la station.',
   3: 'Bulletin récupéré, mais certains états sont illisibles.',
   4: 'Le bulletin a changé de mise en page : lecture impossible pour l’instant.',
+  5: 'Le bulletin de demain est déjà publié : il est affiché.',
 };
 const etat = {}; // station -> { enCours: Promise|null, fin: ms, resultat }
 
@@ -26,7 +27,7 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function collecter(station) {
   return new Promise((resolve) => {
-    const p = spawn(path.join(ROOT, 'deploy', 'tick.sh'), [...STATIONS[station], '--force'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn(path.join(ROOT, 'deploy', 'tick.sh'), [...STATIONS[station], '--force'], { stdio: 'ignore' });
     const minuteur = setTimeout(() => p.kill('SIGTERM'), 9 * 60 * 1000);
     p.on('error', () => { clearTimeout(minuteur); resolve(1); });
     p.on('close', (code) => { clearTimeout(minuteur); resolve(code ?? 1); });
@@ -53,7 +54,7 @@ async function traiter(req, res) {
     log('collecte', station);
     e.enCours = collecter(station).then((code) => {
       e.fin = Date.now();
-      e.resultat = { code, ok: code === 0, message: MESSAGES[code] || 'Échec de la mise à jour, réessayez plus tard.' };
+      e.resultat = { code, ok: code === 0 || code === 5, message: MESSAGES[code] || 'Échec de la mise à jour, réessayez plus tard.' };
       e.enCours = null;
       log('fin', station, 'code', code);
       return e.resultat;

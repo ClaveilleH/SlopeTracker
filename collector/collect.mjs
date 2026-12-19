@@ -2,7 +2,8 @@
 // Collecteur quotidien du bulletin des pistes d'Auron.
 // Usage : node collect.mjs [--from-svg fichier.svg]
 // Env   : AURON_OUT_DIR (défaut ../site/data), AURON_CHROMIUM (chemin d'un Chromium, sinon celui de Playwright)
-// Codes de sortie : 0 ok, 1 erreur technique, 2 bulletin pas à jour, 3 états inconnus, 4 date illisible.
+// Codes de sortie : 0 ok, 1 erreur technique, 2 bulletin pas à jour, 3 états inconnus, 4 date illisible,
+// 5 bulletin du lendemain déjà publié (le soir ; pas une erreur).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -151,6 +152,11 @@ async function main() {
       // date illisible = mise en page changée, pas un simple retard : code distinct, toujours alerté
       log('Date du bulletin illisible');
       return 4;
+    }
+    if (!fromSvg && bulletin.date_bulletin > today) {
+      // le soir, la station publie déjà le bulletin du lendemain : écrit et affiché, sans alerte ni Discord
+      log(`Bulletin du lendemain déjà publié : ${bulletin.date_bulletin}`);
+      return 5;
     }
     if (!fromSvg && bulletin.date_bulletin !== today) {
       log(`Bulletin pas à jour : ${bulletin.date_bulletin} (attendu ${today})`);
