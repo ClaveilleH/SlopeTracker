@@ -1,10 +1,11 @@
 "use strict";
 (function () {
   const NS = "http://www.w3.org/2000/svg";
-  const W = 2048, H = 1448;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const isola = params.get("station") === "isola-2000";
+  // dimensions du plan officiel de chaque station (coordonnées des tracés en pixels de ce plan)
+  const W = isola ? 2560 : 2048, H = isola ? 1358 : 1448;
   const apercuHorsSaison = params.get("hors-saison") === "1";
   const station = isola ? "isola-2000" : "auron";
   const nomStation = isola ? "Isola 2000" : "Auron";
@@ -68,6 +69,7 @@
     $("alerte").hidden = true;
     ["c-pistes", "c-rm", "c-neige"].forEach((id) => { $(id).textContent = "–"; });
     $("forfait").hidden = true;
+    $("par-couleur").hidden = true;
     $("hs-titre").textContent = "La saison est terminée à " + nomStation;
     $("hs-texte").textContent = saison.message || "À la saison prochaine !";
     const d = bulletinReel && bulletinReel.date_bulletin;
@@ -129,6 +131,24 @@
     const n = b && b.neige;
     $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
     afficherForfait(b && b.tarifs);
+    afficherParCouleur(b ? p : null);
+  }
+
+  // Pistes ouvertes par couleur : « 16/17 bleues »…
+  function afficherParCouleur(pistes) {
+    const ul = $("par-couleur");
+    ul.innerHTML = "";
+    ul.hidden = !pistes;
+    if (!pistes) return;
+    [["verte", "vertes"], ["bleue", "bleues"], ["rouge", "rouges"], ["noire", "noires"]].forEach(([c, nom]) => {
+      const de = pistes.filter((i) => i.couleur === c);
+      if (!de.length) return;
+      const li = document.createElement("li");
+      const i = document.createElement("i"); i.className = "pastille " + c;
+      const b = document.createElement("b"); b.textContent = de.filter((x) => x.etat === "ouverte").length;
+      li.append(i, b, "/" + de.length + " " + nom);
+      ul.appendChild(li);
+    });
   }
 
   // Prix du forfait : tarif journée adulte (1re colonne du bulletin), grille complète en infobulle.
@@ -396,6 +416,10 @@
     limiter(); appliquerVue();
   }
 
+  function dimensionner() {
+    $("plan").setAttribute("width", W); $("plan").setAttribute("height", H);
+    $("svg").setAttribute("viewBox", "0 0 " + W + " " + H);
+  }
   function brancherCarte() {
     const c = $("carte");
     const ptrs = new Map();
@@ -504,9 +528,16 @@
       ecranHorsSaison(saison, reel);
       return;
     }
+    dimensionner();
     brancherCarte();
-    if (isola) $("carte").classList.add("isola");
-    else {
+    if (isola) {
+      // Isola : le plan officiel est le seul fond (il porte déjà les noms des pistes et des sommets)
+      $("carte").classList.add("isola", "plan-off");
+      $("plan").src = "assets/isola/plan.webp";
+      $("plan").alt = "Plan officiel des pistes d'Isola 2000";
+      $("plan").hidden = false;
+      $("plan").addEventListener("load", reset);
+    } else {
       $("plan").addEventListener("load", reset);
       brancherFond();
     }
