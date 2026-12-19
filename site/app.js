@@ -512,9 +512,31 @@
     majFond();
   }
 
+  // ---------- bouton « Mettre à jour » : relance la collecte sur le serveur, comme le timer ----------
+  function brancherMaj() {
+    const b = $("b-maj"), msg = $("maj-etat");
+    const dire = (t) => { msg.textContent = t; msg.hidden = !t; };
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.textContent = "↻ Mise à jour…";
+      dire("Lecture du bulletin officiel en cours, ça prend quelques secondes.");
+      try {
+        const r = await fetch("api/maj/" + station, { method: "POST", cache: "no-store" });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) { dire("Bulletin mis à jour, rechargement…"); setTimeout(() => location.reload(), 600); return; }
+        dire(j.message || j.erreur || "La mise à jour a échoué, réessayez plus tard.");
+      } catch (e) {
+        dire("Serveur de mise à jour injoignable.");
+      }
+      b.disabled = false;
+      b.textContent = "↻ Mettre à jour";
+    });
+  }
+
   // ---------- démarrage ----------
   async function init() {
     document.title = "Pistes ouvertes à " + nomStation + " aujourd'hui";
+    brancherMaj();
     $("nom-station").textContent = nomStation;
     document.querySelectorAll(".stations a").forEach((a) => {
       if (a.dataset.station === station) a.setAttribute("aria-current", "page");

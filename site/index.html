@@ -15,7 +15,11 @@
       <a href="?station=isola-2000" data-station="isola-2000">Isola 2000</a>
     </nav>
     <h1><strong id="nom-station">Auron</strong> <span>pistes ouvertes</span></h1>
-    <p id="date-bulletin" class="date">Chargement du bulletin…</p>
+    <div class="ligne-date">
+      <p id="date-bulletin" class="date">Chargement du bulletin…</p>
+      <button id="b-maj" class="b-maj" type="button" title="Relire le bulletin officiel maintenant">↻ Mettre à jour</button>
+    </div>
+    <p id="maj-etat" class="maj-etat" role="status" hidden></p>
     <ul id="par-couleur" class="par-couleur" aria-label="Pistes ouvertes par couleur" hidden></ul>
   </div>
   <div id="alerte" class="alerte" hidden role="alert"></div>

@@ -12,6 +12,13 @@ a{color:var(--accent)}
 .stations a:hover{background:#ffffff26}
 .stations a[aria-current=page]{background:#fff;color:var(--accent)}
 .date{margin:.15rem 0 .6rem;opacity:.95}
+.ligne-date{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .8rem}
+.b-maj{font:inherit;font-size:.8rem;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:.2rem .7rem;cursor:pointer;margin-bottom:.6rem}
+.b-maj:hover:not(:disabled){background:rgba(255,255,255,.26)}
+.b-maj:disabled{opacity:.7;cursor:progress}
+.maj-etat{margin:-.4rem 0 .6rem;font-size:.85rem}
+.maj-etat[hidden]{display:none}
+body.hs-actif .b-maj,body.hs-actif .maj-etat{display:none}
 .par-couleur{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem 1rem;margin:-.2rem 0 .7rem;padding:0;font-size:.9rem}
 .par-couleur li{display:flex;align-items:center;white-space:nowrap}
 .par-couleur .pastille{margin-right:.35rem}

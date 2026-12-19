@@ -1,0 +1,12 @@
+[Unit]
+Description=SlopeTracker : bouton « Mettre à jour » du site (socket Unix relayé par nginx)
+After=network-online.target
+
+[Service]
+User=hugo
+ExecStart=/usr/bin/node /home/hugo/Perso/SlopeTracker/deploy/maj-serveur.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

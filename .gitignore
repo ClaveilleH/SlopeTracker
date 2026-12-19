@@ -12,3 +12,5 @@ site/data/carte-du-jour.png
 # Marques locales du collecteur (collecte réussie du jour, alertes déjà envoyées)
 collector/.ok-*
 collector/.alerte-*
+collector/.verrou-*
+run/
