@@ -38,11 +38,11 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.waitForSelector('#liste button');
       const relief = isola ? [2048, 1229] : [2056, 1619];
       assert.deepEqual(await dimensionsFond(), relief);
-      assert.match(await page.textContent('#message'), /exemple/);
+      assert.match(await page.textContent('#message'), /non confirmées/);
+      assert.equal(await page.locator('#liste .ouverte').count(), 0);
+      assert.equal(await page.isDisabled('#f-ouvertes'), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), largeur);
       await action('[data-type="piste"]');
-      await action('#f-ouvertes');
-      assert.equal(await page.locator('#liste button').count(), isola ? 18 : 13);
       await page.fill('#recherche', isola ? 'louveteau' : 'traversee colombier');
       assert.equal(await page.locator('#liste button').count(), 1);
       await action('#liste button');
@@ -51,6 +51,9 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await page.waitForSelector('#alerte', { state: 'hidden' });
       assert.equal(await page.locator('#liste button[aria-pressed=true]').count(), 1);
+      await action('#f-ouvertes');
+      await action('#effacer');
+      assert.equal(await page.locator('#liste button').count(), isola ? 18 : 13);
       const cadrage = () => page.locator('#scene').evaluate((scene) => scene.style.transform);
       const vue = await cadrage();
       await action('#b-fond');
@@ -69,6 +72,9 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       assert.match(await page.getAttribute('#plan', 'src'), /plan(-isola)?\.jpg$/);
       await action('#b-fond');
       assert.deepEqual(await dimensionsFond(), relief);
+      await page.goto(page.url() + (isola ? '&' : '?') + 'demo=1');
+      await page.waitForSelector('#liste button');
+      assert.match(await page.textContent('#message'), /Mode démo/);
       assert.deepEqual(erreurs, []);
       await page.close();
     });

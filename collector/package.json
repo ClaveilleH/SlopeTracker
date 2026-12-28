@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Collecte des bulletins de pistes d'Auron et d'Isola 2000",
   "scripts": {
+    "dev": "node apercu.mjs",
     "collect": "node collect.mjs",
     "collect:isola": "node collect-isola.mjs",
     "test": "node --test",

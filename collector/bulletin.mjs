@@ -6,6 +6,15 @@ const calendrier = new Intl.DateTimeFormat('sv-SE', {
 });
 export const jourParis = (date = new Date()) => calendrier.format(date);
 
+export function bulletinDuJour(fichier, jour) {
+  try {
+    const b = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+    return b.date_bulletin === jour && b.exemple === false;
+  } catch {
+    return false;
+  }
+}
+
 // Les exports Calaméo utilisent parfois des décalages de glyphes à la place des espaces.
 const jours = 'dimanche lundi mardi mercredi jeudi vendredi samedi'.split(' ');
 const mois = 'janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ');

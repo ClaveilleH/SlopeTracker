@@ -30,11 +30,13 @@ test('cache des bulletins par station : une erreur, une date future ou une régr
   assert.deepEqual((await chargerBulletin({ ...options, jour: demain.date_bulletin, lire: panne })).b, demain);
 });
 
-test('la navigation privée ne bloque ni la lecture ni le repli explicite sur un exemple', async () => {
+test('sans stockage ni bulletin, aucun exemple ne remplace les ouvertures du jour', async () => {
   const options = { station: 'auron', ref, jour, stockage: () => { throw new Error('Stockage bloqué'); } };
   assert.deepEqual(await chargerBulletin({ ...options, lire: async () => bulletin }), { b: bulletin });
   const lire = async (f) => f === 'bulletin.json' ? panne() : exemple;
-  assert.deepEqual(await chargerBulletin({ ...options, lire }), { b: exemple, exemple: true });
+  assert.deepEqual(await chargerBulletin({ ...options, lire }), { b: null });
+  assert.deepEqual(await chargerBulletin({ ...options, lire: async () => ({ ...bulletin, exemple: true }) }), { b: null });
+  assert.deepEqual(await chargerBulletin({ ...options, lire, demo: true }), { b: exemple, exemple: true });
 });
 
 test('Isola : identifiants et coordonnées du plan, aucun doublon de tracé', () => {

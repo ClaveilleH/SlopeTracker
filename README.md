@@ -22,8 +22,8 @@ bulletin d’un autre jour laisse le dernier fichier valide en place. Voir les [
 
 Le site conserve aussi le dernier bulletin valide de chaque station dans le navigateur quand le
 stockage local est disponible. Si le JSON est illisible ou plus ancien, le site réutilise cette copie.
-Un bandeau signale une sauvegarde, une date dépassée ou des données d’exemple. Tant que le bulletin
-du jour manque, un onglet visible le redemande toutes les cinq minutes et au retour de la connexion.
+Un bandeau signale une sauvegarde ou une date dépassée. Sans bulletin exploitable, la carte indique
+des états inconnus. Un onglet visible vérifie le JSON toutes les cinq minutes et au retour de la connexion.
 Une connexion reste nécessaire pour charger le site et les fonds de carte.
 
 ## Structure
@@ -48,19 +48,24 @@ La lecture des PDF nécessite aussi `pdftoppm`. Sur Debian ou Ubuntu, installer 
 cd collector
 npm ci
 npx playwright install chromium        # ou : export AURON_CHROMIUM=/chemin/vers/chrome
-npm run collect                         # Auron → ../site/data/
-npm run collect:isola                   # Isola 2000 → ../site/data/isola-2000/
-npm test
-npm run test:interface                  # Chromium, de 320 à 1440 px
-
-cd ../site && python3 -m http.server 8000   # puis http://localhost:8000
+npm run dev                             # serveur local Python 3 et collecte des deux bulletins
 ```
 
-Ouvrir [Auron](http://localhost:8000/) ou [Isola 2000](http://localhost:8000/?station=isola-2000).
-Le site fonctionne avec les exemples fournis avant la première collecte. Pour rejouer les documents
-locaux sans toucher aux données publiées, lancer depuis `collector/` les commandes suivantes.
+Ouvrir [Auron](http://localhost:8076/) ou [Isola 2000](http://localhost:8076/?station=isola-2000).
+L’aperçu vérifie les fichiers au démarrage puis toutes les 15 minutes tant qu’il tourne. Il lance
+la collecte des bulletins manquants ou périmés et ne contacte jamais Discord. `PORT` permet de changer le port.
+Le paramètre `?demo=1` affiche volontairement les données d’exemple sans modifier les bulletins enregistrés.
+
+Quand la page d’une station affiche déjà le lendemain, le collecteur d’Isola cherche le document du jour
+sur le site de la station. Pour Auron, l’aperçu peut relire le SVG de l’[archive publique de SlopeTracker](https://slopetracker.claveille.fr/).
+Dans les deux cas, la date imprimée et les ouvertures sont contrôlées avant publication.
+
+Pour tester les collecteurs et rejouer les documents locaux sans toucher aux données publiées,
+lancer depuis `collector/` les commandes suivantes.
 
 ```bash
+npm test
+npm run test:interface
 AURON_OUT_DIR="$(mktemp -d)" node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg
 node collect-isola.mjs --from-image test/fixtures/isola-2026-12-28.jpg
 ```
@@ -112,6 +117,7 @@ Les alertes de bulletin en retard partent au dernier essai. Les erreurs techniqu
 | variable | rôle |
 |---|---|
 | `AURON_OUT_DIR` | dossier de sortie (défaut `site/data`) |
+| `AURON_ARCHIVE_URL` | répertoire HTTPS de secours contenant les SVG datés. L’aperçu utilise `https://slopetracker.claveille.fr/data/archive/` par défaut. Valeur vide pour désactiver. Hors aperçu, cette option est désactivée par défaut. |
 | `AURON_CHROMIUM` | chemin d'un Chromium à utiliser (sinon celui de Playwright) |
 | `AURON_LOG` | fichier de log (défaut `collector/collect.log`) |
 | `AURON_ALERT_CMD` | commande d'alerte, reçoit le message en `$1` et sur stdin |

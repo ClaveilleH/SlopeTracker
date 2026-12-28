@@ -14,7 +14,11 @@
     }));
   }
 
-  async function charger({ station, ref, jour, lire, stockage }) {
+  async function charger({ station, ref, jour, lire, stockage, demo = false }) {
+    if (demo) {
+      const exemple = await lire("bulletin.exemple.json").catch(() => null);
+      return { b: complet(exemple, ref) ? exemple : null, exemple: true };
+    }
     const cle = "slopetracker-bulletin-" + station;
     const valide = (b) => complet(b, ref) && !b.exemple && b.date_bulletin <= jour;
     let cache;
@@ -28,8 +32,7 @@
       return { b };
     }
     if (cache) return { b: cache, sauvegarde: true };
-    const exemple = b?.exemple && complet(b, ref) ? b : await lire("bulletin.exemple.json").catch(() => null);
-    return { b: complet(exemple, ref) ? exemple : null, exemple: true };
+    return { b: null };
   }
 
   root.chargerBulletin = charger;

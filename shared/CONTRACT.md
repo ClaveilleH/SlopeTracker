@@ -55,5 +55,7 @@ Le lecteur contrôle la grille, les noms, les coches et le récapitulatif. Voir 
 - La publication se fait par fichier temporaire puis renommage atomique, après validation
   de la lecture et du jour à Paris. Une erreur de lecture (code 3 à Auron, 1 à Isola)
   ou une date différente (code 2) conserve les données précédentes.
-- Auron archive également les fichiers `archive/AAAA-MM-JJ.{json,png,svg}`.
+- Auron archive également les fichiers `archive/AAAA-MM-JJ.{json,png,svg}`. En cas de
+  récupération depuis une archive externe, `source.archive` indique l’URL du SVG
+  et seuls le JSON et le PNG sont écrits localement.
   Le rejeu d’un fichier local est marqué par `exemple: true`.

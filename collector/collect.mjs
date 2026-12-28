@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { parseBulletin } from './parse.mjs';
 import { renderCarte } from './render-carte.mjs';
 import { purgerArchive } from './archive.mjs';
-import { ecrireAtomique, jourParis, recuperer } from './bulletin.mjs';
+import { bulletinDuJour, ecrireAtomique, jourParis, recuperer } from './bulletin.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PAGE_URL = 'https://hiver.auron.com/bulletin-des-pistes/';
@@ -67,6 +67,18 @@ async function renderPng(browser, svg) {
   }
 }
 
+// Une instance qui démarre le soir peut avoir manqué le bulletin du matin.
+// Seul le document source est relu. Le contrôle de date et des états reste identique.
+export async function lireArchive(base, jour, fetcher = fetch) {
+  const url = new URL(jour + '.svg', base.endsWith('/') ? base : base + '/');
+  if (url.protocol !== 'https:') throw new Error('Archive HTTPS requise');
+  const r = await fetcher(url.href, { signal: AbortSignal.timeout(12000), redirect: 'error' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const svg = await r.text();
+  if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error('Archive SVG illisible');
+  return { svg, source: { archive: url.href } };
+}
+
 export function publierAuron({ dossier, svg, png, source, maintenant = new Date(), exemple = false }) {
   const reference = JSON.parse(fs.readFileSync(REFERENCE, 'utf8'));
   const { valide, ...parsed } = parseBulletin(svg, png, reference);
@@ -88,7 +100,8 @@ export function publierAuron({ dossier, svg, png, source, maintenant = new Date(
   const archive = path.join(dossier, 'archive', stamp);
   fs.mkdirSync(path.dirname(archive), { recursive: true });
   const json = JSON.stringify(bulletin, null, 2) + '\n';
-  ecrireAtomique(`${archive}.svg`, svg);
+  // Ne pas republier sur le domaine du site un SVG provenant d'un miroir.
+  if (!source?.archive) ecrireAtomique(`${archive}.svg`, svg);
   ecrireAtomique(`${archive}.png`, png);
   ecrireAtomique(`${archive}.json`, json);
   ecrireAtomique(destination, json);
@@ -102,11 +115,24 @@ async function main() {
   const fromSvg = values['from-svg'];
   const browser = await chromium.launch({ executablePath: process.env.AURON_CHROMIUM || undefined, args: ['--no-sandbox'] });
   try {
-    const { svg, source } = fromSvg
+    const document = fromSvg
       ? { svg: fs.readFileSync(fromSvg, 'utf8'), source: null }
       : await recuperer(() => fetchSvg(browser));
-    const png = await renderPng(browser, svg);
-    const code = publierAuron({ dossier: OUT_DIR, svg, png, source, exemple: !!fromSvg });
+    const publier = async ({ svg, source }) => publierAuron({
+      dossier: OUT_DIR, svg, png: await renderPng(browser, svg), source, exemple: !!fromSvg,
+    });
+    let code = await publier(document);
+    const archive = process.env.AURON_ARCHIVE_URL;
+    if (code === 2 && archive && !fromSvg) {
+      const jour = jourParis();
+      if (!bulletinDuJour(path.join(OUT_DIR, 'bulletin.json'), jour)) {
+        log('Recherche du bulletin du jour dans les archives', jour);
+        const copie = await lireArchive(archive, jour).catch((e) => {
+          log('Archive indisponible :', e.message);
+        });
+        if (copie) code = await publier(copie);
+      }
+    }
     if (code) return code;
 
     // Un échec du rendu n'invalide pas les données. Ne pas joindre la carte de la veille.

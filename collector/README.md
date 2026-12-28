@@ -24,6 +24,7 @@ sudo apt-get install tesseract-ocr tesseract-ocr-eng poppler-utils  # Debian / U
 ## Lancement
 
 ```bash
+node apercu.mjs                        # site local et collecte des deux stations
 node collect.mjs                       # collecte en ligne
 AURON_OUT_DIR="$(mktemp -d)" node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg
 npm test
@@ -37,6 +38,12 @@ d’écraser un bulletin réel. Voir le [contrat des données](../shared/CONTRAC
 
 Les deux collecteurs essaient jusqu’à trois fois de récupérer le document (pauses de 1,5 s puis 4 s).
 Le dernier bulletin reste en place si la lecture échoue ou si la date diffère du jour à Paris.
+
+Si Calaméo a déjà remplacé le bulletin du jour, `AURON_ARCHIVE_URL` permet de relire
+`AAAA-MM-JJ.svg` dans une archive HTTPS. Le collecteur rend le SVG en PNG et vérifie
+à nouveau les lignes, les compteurs et la date. Il conserve le lien du document d’origine
+dans `source.archive` et archive localement le JSON et le PNG. Cette option est activée
+par défaut uniquement dans l’aperçu local.
 
 ## Codes de sortie d’Auron
 
@@ -69,6 +76,8 @@ un échec est journalisé et alerté via `AURON_ALERT_CMD` sans changer le code 
 [Isola 2000](https://isola2000.com/bulletin-pistes/) publie son bulletin sous forme d’image.
 `npm run collect:isola` lit le JPEG en taille originale ou, si un lien PDF est présent, sa première
 page convertie avec `pdftoppm`. La grille attendue reste celle du bulletin de la station.
+Si le bulletin est déjà daté du lendemain, le collecteur recherche le fichier du jour dans
+les publications datées de la station. Il vérifie la date par OCR avant de l’utiliser.
 
 Tesseract 5 (`eng`) peut refaire deux lectures avec des contrastes différents. Le lecteur reconnaît
 deux positions du récapitulatif. Sur la grille courte de Pélevos, la remontée TCD4 est absente.

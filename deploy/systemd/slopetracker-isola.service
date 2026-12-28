@@ -7,4 +7,4 @@ After=network-online.target
 Type=oneshot
 User=hugo
 ExecStart=/opt/siteAuron/deploy/tick.sh isola
-TimeoutStartSec=180
+TimeoutStartSec=260

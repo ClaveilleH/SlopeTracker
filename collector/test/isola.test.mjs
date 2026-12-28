@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import jpeg from 'jpeg-js';
-import { collecterIsola, trouverImageBulletin } from '../collect-isola.mjs';
+import { collecterIsola, lienDateIsola, trouverImageBulletin } from '../collect-isola.mjs';
 
 const PAGE = 'https://isola2000.com/bulletin-pistes/';
 const IMAGE = 'https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg';
@@ -104,6 +104,28 @@ test('reconnaît aussi un PDF du bulletin et refuse une source externe', () => {
 // https://isola2000.com/wp-content/uploads/2026/12/28-12-26-page-0001.jpg
 const image28 = fs.readFileSync(new URL('fixtures/isola-2026-12-28.jpg', import.meta.url));
 const jour28 = () => new Date('2026-12-27T23:05Z');
+test('Isola : retrouve le document daté même au changement d’année', () => {
+  const url = 'https://isola2000.com/wp-content/uploads/2027/01/01-01-27-page-0001.jpg';
+  assert.equal(lienDateIsola(url, '2026-12-31'), 'https://isola2000.com/wp-content/uploads/2026/12/31-12-26-page-0001.jpg');
+  assert.equal(lienDateIsola('https://isola2000.com/wp-content/uploads/plan.pdf', '2026-12-31'), null);
+});
+
+test('Isola : refuse une archive dont la date imprimée contredit le nom de fichier', async (t) => {
+  const dossier = dossierTemporaire(t);
+  const fichier = path.join(dossier, 'bulletin.json');
+  fs.writeFileSync(fichier, LIVE);
+  const requetes = [];
+  const page = HTML.replace(IMAGE, IMAGE.replace('12-12-26.jpg', '28-12-26-page-0001.jpg'));
+  const fetcher = async (url) => {
+    requetes.push(url);
+    return new Response(url === PAGE ? page : image28);
+  };
+  const horloge = () => new Date('2026-12-27T18:00Z');
+  assert.equal((await collecterIsola({ dossier, horloge, fetcher, delais: [] })).code, 2);
+  assert.equal(requetes.at(-1), 'https://isola2000.com/wp-content/uploads/2026/12/27-12-26-page-0001.jpg');
+  assert.equal(fs.readFileSync(fichier, 'utf8'), LIVE);
+});
+
 test('Isola 28 décembre : grille courte, relance réseau, bulletin du lendemain, ligne et coche effacées', async (t) => {
   const dossier = dossierTemporaire(t);
   const fichier = path.join(dossier, 'bulletin.json');

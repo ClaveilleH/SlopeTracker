@@ -2,7 +2,9 @@
 (function () {
   const NS = "http://www.w3.org/2000/svg";
   const $ = (id) => document.getElementById(id);
-  const isola = new URLSearchParams(location.search).get("station") === "isola-2000";
+  const params = new URLSearchParams(location.search);
+  const isola = params.get("station") === "isola-2000";
+  const demo = params.get("demo") === "1";
   const W = 2048, H = isola ? 1087 : 1448;
   const station = isola ? "isola-2000" : "auron";
   const nomStation = isola ? "Isola 2000" : "Auron";
@@ -55,15 +57,27 @@
     $("date-bulletin").textContent = b ? fmtDate(b.date_bulletin) : "Bulletin indisponible";
     const ancien = b && b.date_bulletin !== jour;
     let message = "";
-    if (!b) message = "Bulletin indisponible. Les ouvertures sont inconnues.";
-    else if (exemple) message = "Données d’exemple. Les ouvertures du jour ne sont pas disponibles.";
+    if (!b) message = "Ouvertures non confirmées. La carte se mettra à jour dès réception du bulletin.";
+    else if (exemple) message = "Mode démo. Les ouvertures affichées sont un exemple.";
     else if (ancien) message = "Bulletin périmé. Les ouvertures du jour ne sont pas confirmées.";
     else if (sauvegarde) message = "Dernier bulletin enregistré sur cet appareil.";
     $("alerte").hidden = !message;
     $("message").textContent = message;
     const image = $("image-jour");
     image.hidden = true;
+    // La page principale de la station peut déjà contenir les prévisions du lendemain.
+    // Conserver cette page pour la vérification, et lier le document exact s'il existe.
+    const source = (url) => { $("source").href = $("officiel").href = url; };
+    source($("verifier").href);
+    if (isola && b && !exemple && !ancien &&
+        /^https:\/\/isola2000\.com\/wp-content\/uploads\/.+\.(?:jpe?g|pdf)(?:[?#].*)?$/i.test(b.source?.image)) {
+      source(b.source.image);
+    }
     if (!isola && b && !exemple && !ancien && !sauvegarde) {
+      const documentJour = donnees + "archive/" + b.date_bulletin + ".png";
+      fetch(documentJour, { method: "HEAD" }).then((r) => {
+        if (S.bulletin === b && r.ok) source(documentJour);
+      }).catch(() => {});
       // Le rendu est facultatif. Éviter un lien cassé ou l'image de la veille.
       image.href = donnees + "archive/" + b.date_bulletin + "-carte.png";
       fetch(image.href, { method: "HEAD" }).then((r) => {
@@ -568,12 +582,12 @@
       // dès sa publication, sans perdre les filtres ni le cadrage de la carte.
       async function actualiser() {
         const jour = aujourdhuiParis();
-        if (enCours || (dernier && !dernier.exemple && !dernier.sauvegarde && dernier.b?.date_bulletin === jour)) return;
-        if (dernier) entete(dernier);
+        if (enCours || (demo && dernier)) return;
+        if (dernier?.b && dernier.b.date_bulletin !== jour) entete(dernier);
         enCours = true;
         try {
-          const bu = await window.chargerBulletin({ station, ref, jour, lire, stockage: () => localStorage });
-          if (dernier && (bu.exemple || bu.sauvegarde) && !dernier.exemple) return;
+          const bu = await window.chargerBulletin({ station, ref, jour, lire, stockage: () => localStorage, demo });
+          if (dernier?.b && !bu.b) return;
           if (dernier && bu.b?.date_bulletin === dernier.b?.date_bulletin &&
               bu.b?.recupere_le === dernier.b?.recupere_le && bu.sauvegarde === dernier.sauvegarde && bu.exemple === dernier.exemple) return;
           dernier = bu;
@@ -590,6 +604,8 @@
       const verifier = () => { if (!document.hidden) actualiser(); };
       window.addEventListener("online", verifier);
       document.addEventListener("visibilitychange", verifier);
+      // Au premier démarrage, la collecte locale peut encore être en cours.
+      if (!demo && dernier?.b?.date_bulletin !== aujourdhuiParis()) setTimeout(verifier, 15000);
       setInterval(verifier, 5 * 60 * 1000);
     } catch (err) {
       console.error(err);

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse } from 'parse5';
-import { ecrireAtomique, jourParis, recuperer } from './bulletin.mjs';
+import { bulletinDuJour, ecrireAtomique, jourParis, recuperer } from './bulletin.mjs';
 import { parseBulletinIsola } from './parse-isola.mjs';
 
 const PAGE = 'https://isola2000.com/bulletin-pistes/';
@@ -44,13 +44,24 @@ async function telecharger(url, fetcher) {
   return r;
 }
 
-function bulletinDuJour(fichier, jour) {
-  try {
-    const b = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    return b.date_bulletin === jour && b.exemple === false;
-  } catch {
-    return false;
-  }
+async function lireDocument(image, fetcher) {
+  const document = await telecharger(image, fetcher);
+  const contenu = Buffer.from(await document.arrayBuffer());
+  const pdf = contenu.subarray(0, 5).toString() === '%PDF-' && contenu.includes('%%EOF');
+  const jpeg = contenu[0] === 0xff && contenu[1] === 0xd8 && contenu.includes(Buffer.from([0xff, 0xd9]));
+  if (!pdf && !jpeg) throw new Error('Document Isola incomplet ou inattendu');
+  return contenu;
+}
+
+// Quand le site affiche déjà demain, retrouver le fichier daté du jour
+// chez la station. Le nom sert uniquement à le localiser, la date est relue par OCR.
+export function lienDateIsola(image, jour) {
+  const nom = new URL(image).pathname.split('/').pop();
+  const suffixe = nom.match(/^\d{2}-\d{2}-\d{2}((?:-page-0001)?\.(?:jpe?g|pdf))$/i)?.[1];
+  if (!suffixe) return null;
+  const [an, mois, j] = jour.split('-');
+  const chemin = `/wp-content/uploads/${an}/${mois}/${j}-${mois}-${an.slice(2)}${suffixe}`;
+  return new URL(chemin, PAGE).href;
 }
 
 export async function collecterIsola({
@@ -60,17 +71,26 @@ export async function collecterIsola({
   if (ignorerSiAJour && bulletinDuJour(destination, jourParis(horloge()))) {
     return { code: 0, message: 'Bulletin Isola déjà collecté aujourd’hui.' };
   }
-  const { image, contenu } = await recuperer(async () => {
+  const document = await recuperer(async () => {
     const page = await telecharger(PAGE, fetcher);
     const image = trouverImageBulletin(await page.text());
-    const document = await telecharger(image, fetcher);
-    const contenu = Buffer.from(await document.arrayBuffer());
-    const pdf = contenu.subarray(0, 5).toString() === '%PDF-' && contenu.includes('%%EOF');
-    const jpeg = contenu[0] === 0xff && contenu[1] === 0xd8 && contenu.includes(Buffer.from([0xff, 0xd9]));
-    if (!pdf && !jpeg) throw new Error('Document Isola incomplet ou inattendu');
-    return { image, contenu };
+    return { image, contenu: await lireDocument(image, fetcher) };
   }, delais);
-  const bulletin = parseBulletinIsola(contenu, lireReference());
+  let image = document.image;
+  const ref = lireReference();
+  let bulletin = parseBulletinIsola(document.contenu, ref);
+  const cible = jourParis(horloge());
+  if (bulletin.date_bulletin > cible && !bulletinDuJour(destination, cible)) {
+    const lien = lienDateIsola(image, cible);
+    if (lien && lien !== image) {
+      try {
+        bulletin = parseBulletinIsola(await lireDocument(lien, fetcher), ref);
+        image = lien;
+      } catch (e) {
+        console.warn('Bulletin daté d’Isola indisponible :', e.message);
+      }
+    }
+  }
   const maintenant = horloge();
   const jour = jourParis(maintenant);
   if (bulletin.date_bulletin !== jour) {
