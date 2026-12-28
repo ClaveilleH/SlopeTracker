@@ -314,16 +314,16 @@ body:has(#plein[open]) { overflow: hidden }
 .trace.inconnu { stroke-dasharray: calc(var(--u) * 3px) calc(var(--u) * 5px) }
 .halo.ferme, .halo.inconnu { stroke-opacity: 0 }
 
-.plan-off .libelles, .plan-off .noms-pistes, .loin .lib-sommet, .loin .lib-lieu { display: none }
+.plan-off .noms-pistes { display: none }
 .lib, .np { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-anchor: middle }
 .lib {
   fill: #27384a; paint-order: stroke; stroke: #fff; stroke-opacity: .8;
-  stroke-linejoin: round; stroke-width: calc(var(--u) * 3px); font-size: calc(var(--u) * 10.5px);
+  stroke-linejoin: round; stroke-width: calc(var(--u) * 3px);
 }
 .lib .alt { font-weight: 400; font-size: .9em; fill: #51647a }
-.lib-secteur { font-size: calc(var(--u) * 13px); font-weight: 800; letter-spacing: .12em; fill: #15395f }
+.lib-secteur { font-weight: 800; letter-spacing: .12em; fill: #15395f }
 .lib-sommet { font-weight: 600 }
-.lib-lieu { font-weight: 700; font-size: calc(var(--u) * 12px); fill: #15395f }
+.lib-lieu { font-weight: 700; fill: #15395f }
 .np-piste-ouverte { font-weight: 700 }
 .np-piste-ouverte.np-verte { fill: #0d6a2e }
 .np-piste-ouverte.np-bleue { fill: #0c4aa6 }
@@ -337,7 +337,7 @@ body:has(#plein[open]) { overflow: hidden }
 .np.np-halo { fill: #fff; stroke: #fff; stroke-opacity: .92; stroke-linejoin: round; stroke-linecap: round }
 .np-halo.np-piste-fermee, .np-halo.np-rm-fermee { opacity: .75 }
 
-.loin .lib-secteur { font-size: calc(var(--u) * 10px); letter-spacing: .03em }
+.loin .lib-secteur { letter-spacing: .03em }
 .loin .trace.piste:not(.ferme,.inconnu) { stroke-width: calc(var(--u) * 3.5px) }
 .loin .halo.piste:not(.ferme,.inconnu) { stroke-width: calc(var(--u) * 6px) }
 .loin .trace.rm:not(.ferme,.inconnu) { stroke-width: calc(var(--u) * 2px) }

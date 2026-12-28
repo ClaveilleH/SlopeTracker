@@ -4,6 +4,8 @@ Le site affiche les pistes, les remontées et l’enneigement d’Auron à l’a
 `?station=isola-2000`. Sur les deux cartes, on peut passer du relief simplifié au plan officiel,
 agrandir le plan et rechercher une piste, une remontée ou un secteur. Les filtres s’appliquent
 à la liste et à la carte. Sélectionner une ligne centre la carte sur son tracé, s’il est disponible.
+Sur le fond en relief, les noms apparaissent progressivement avec le zoom. Quand l’espace manque,
+on peut toucher le tracé ou le survoler pour lire son nom et son état.
 
 Site personnel et non officiel. Seuls les bulletins des stations et la signalisation sur place font foi.
 

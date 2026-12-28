@@ -75,6 +75,23 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.goto(page.url() + (isola ? '&' : '?') + 'demo=1');
       await page.waitForSelector('#liste button');
       assert.match(await page.textContent('#message'), /Mode démo/);
+      await action('#b-plein');
+      const noms = (zoom) => page.locator('#fenetre').evaluate((carte, cible) => {
+        const scene = document.getElementById('scene');
+        const echelle = new DOMMatrix(getComputedStyle(scene).transform).a;
+        const cadre = carte.getBoundingClientRect();
+        carte.dispatchEvent(new WheelEvent('wheel', {
+          clientX: cadre.x + cadre.width / 2, clientY: cadre.y + cadre.height / 2,
+          deltaY: -Math.log(cible / echelle) / 0.0015, cancelable: true,
+        }));
+        return [...scene.querySelectorAll('.np:not(.np-halo)')].map((t) =>
+          [t.textContent, t.getAttribute('transform'), t.style.fontSize]);
+      }, zoom);
+      const avant = await noms(0.76);
+      assert.ok(avant.length > 0);
+      assert.ok((await noms(1.15)).length > avant.length);
+      // Même palier abordé dans le sens inverse, y compris au retour d'un pincement.
+      assert.deepEqual(await noms(0.79), avant);
       assert.deepEqual(erreurs, []);
       await page.close();
     });

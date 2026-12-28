@@ -13,37 +13,14 @@ const SITE = path.join(HERE, '..', 'site');
 const W = 2048, H = 1448;
 const COUL = { verte: '#1fa24a', bleue: '#1a73e8', rouge: '#e02424', noire: '#111', autre: '#a15cf0' };
 const FONT = 'system-ui,"DejaVu Sans",Arial,sans-serif';
-// Script de la page de rendu : place les noms (mêmes règles que le site) et les écrit en <textPath>.
+// Même placement des noms que sur la carte interactive, aux dimensions de l'image.
 const NOMS_JS = `(() => {
-  const D = __DONNEES__, NS = 'http://www.w3.org/2000/svg';
-  const cv = document.createElement('canvas').getContext('2d');
-  const POIDS = { 'piste-ouverte': '700 ', 'piste-fermee': '500 ', 'rm-ouverte': 'small-caps 600 ', 'rm-fermee': 'small-caps 600 ' };
-  const mesurer = (t, g, fs) => { cv.font = POIDS[g] + fs + 'px ${FONT}'; return cv.measureText(t).width + (g.startsWith('rm') ? t.length * 0.06 * fs : 0); };
-  const taille = (t) => ({ secteur: 21, lieu: 19, sommet: 17 }[t] || 0);
-  const res = AuronLabels.placer(D.items, {
-    fs: { 'piste-ouverte': 19, 'rm-ouverte': 14, 'piste-fermee': 13, 'rm-fermee': 11.5 },
-    off: { 'piste-ouverte': 10, 'rm-ouverte': 8, 'piste-fermee': 5, 'rm-fermee': 5 },
-    measure: mesurer, obstacles: AuronLabels.obstaclesTexte(D.libelles, taille),
+  const D = __DONNEES__;
+  AuronLabels.dessiner(document.getElementById('noms'), D.items, {
+    font: '${FONT}', libelles: D.libelles, largeur: ${W}, hauteur: ${H},
+    fs: { 'piste-ouverte': 19, 'rm-ouverte': 14, 'piste-fermee': 13, 'rm-fermee': 11.5,
+      secteur: 21, lieu: 19, sommet: 17 },
   });
-  const g = document.getElementById('noms'), defs = document.createElementNS(NS, 'defs');
-  g.append(defs);
-  const mk = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  for (const r of res) {
-    if (!r.droit) defs.append(mk('path', { id: 'np-' + r.id, d: r.d, fill: 'none' }));
-    for (const halo of [true, false]) {
-      const t = mk('text', { class: 'np np-' + r.group + ' np-' + r.couleur + (halo ? ' np-halo' : ''), style: 'font-size:' + r.fs + 'px;stroke-width:' + (r.fs * 0.3) + 'px' });
-      if (r.droit) {
-        t.setAttribute('x', r.x); t.setAttribute('y', r.y + r.fs * 0.32);
-        t.setAttribute('transform', 'rotate(' + r.angle + ' ' + r.x + ' ' + r.y + ')');
-        t.textContent = r.text;
-      } else {
-        const tp = mk('textPath', { href: '#np-' + r.id, startOffset: '50%', dy: -r.off });
-        tp.textContent = r.text; t.append(tp);
-      }
-      g.append(t);
-    }
-  }
-  window.__nomsPlaces = res.length;
 })();`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -56,13 +33,13 @@ function libDate(b) {
 
 /** Construit la page HTML/SVG de l'image du jour (fond en data-URL, aucun accès réseau). */
 export function construireHtml({ bulletin, reference, traces, libelles, fondDataUrl, nomsPistes = {}, labelsJs = fs.readFileSync(path.join(SITE, 'labels.js'), 'utf8') }) {
-  const pts = {};
-  for (const t of traces.traces || traces) pts[t.id] = t.points || [];
+  const segments = {};
+  for (const t of traces.traces || traces) segments[t.id] = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
   const items = [
     ...reference.pistes.map((p) => ({ ...p, kind: 'piste', e: bulletin.pistes?.[p.id] })),
     ...reference.remontees.map((r) => ({ ...r, kind: 'rm', e: bulletin.remontees?.[r.id] })),
-  ].filter((i) => (pts[i.id] || []).length >= 2);
-  const d = (i) => 'M' + pts[i.id].map((p) => p.join(' ')).join('L');
+  ].filter((i) => segments[i.id]?.length);
+  const d = (i) => segments[i.id].map((points) => 'M' + points.map((p) => p.join(' ')).join('L')).join(' ');
   const etat = (i) => i.e?.etat || 'inconnu';
   let fermees = '', pistes = '', rms = '';
   for (const i of items) {
@@ -74,17 +51,13 @@ export function construireHtml({ bulletin, reference, traces, libelles, fondData
       rms += `<path d="${d(i)}" stroke="#fff" stroke-width="8" stroke-opacity=".85"/><path d="${d(i)}" stroke="#10161d" stroke-width="3.6"/><path d="${d(i)}" stroke="#10161d" stroke-width="9" stroke-dasharray="0 26"/>`;
     } else fermees += `<path d="${d(i)}" stroke="#6b7682" stroke-width="2" stroke-opacity=".55"/>`;
   }
-  const labs = (libelles.libelles || []).map((l) => {
-    const y = l.alt ? l.y - 4 : l.y;
-    const cls = 'l-' + l.type;
-    return `<text class="${cls}" x="${l.x}" y="${y}">${esc(l.texte)}${l.alt ? `<tspan class="alt" x="${l.x}" dy="1.15em">${esc(l.alt)}</tspan>` : ''}</text>`;
-  }).join('');
   // Noms des pistes : placés dans la page (mesure du texte réelle) par site/labels.js, partagé avec le site.
   const titreCasse = (s) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
   const donneesNoms = {
     items: items.map((i) => ({
       id: i.id, group: (i.kind === 'rm' ? 'rm' : 'piste') + (etat(i) === 'ouverte' ? '-ouverte' : '-fermee'),
-      points: pts[i.id], text: nomsPistes[i.id] || titreCasse(i.nom), couleur: i.kind === 'rm' ? 'rm' : i.couleur,
+      rayon: etat(i) === 'ouverte' ? (i.kind === 'rm' ? 4.5 : 3.5) : 1.3,
+      segments: segments[i.id], text: nomsPistes[i.id] || titreCasse(i.nom), couleur: i.kind === 'rm' ? 'rm' : i.couleur,
     })),
     libelles: libelles.libelles || [],
   };
@@ -100,9 +73,9 @@ img,svg{position:absolute;left:0;top:0;width:${W}px;height:${H}px}
 ${fs.readFileSync(path.join(SITE, 'relief.css'), 'utf8')}
 svg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-width:4px;stroke-linejoin:round;fill:#27384a;font-size:17px;font-weight:600}
-.alt{font-weight:400;fill:#51647a;font-size:16px}
-.l-secteur{font-size:21px;font-weight:800;letter-spacing:.12em;fill:#15395f}
-.l-lieu{font-size:19px;font-weight:700;fill:#15395f}
+.alt{font-weight:400;fill:#51647a;font-size:.9em}
+.lib-secteur{font-weight:800;letter-spacing:.12em;fill:#15395f}
+.lib-lieu{font-weight:700;fill:#15395f}
 .np{text-anchor:middle;stroke:none;font-family:${FONT}}
 .np.np-halo{fill:#fff;stroke:#fff;stroke-opacity:.92;stroke-linejoin:round;stroke-linecap:round}
 .np-halo.np-piste-fermee,.np-halo.np-rm-fermee{opacity:.75}
@@ -122,7 +95,7 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 .src{position:absolute;right:30px;bottom:14px;font-size:15px;color:#45566a;background:rgba(255,255,255,.92);padding:5px 10px;border-radius:8px}
 </style>
 <img class="relief auron" src="${fondDataUrl}">
-<svg id="svg" viewBox="0 0 ${W} ${H}"><g>${fermees}</g><g>${labs}</g><g>${pistes}</g><g>${rms}</g><g id="noms"></g></svg>
+<svg id="svg" viewBox="0 0 ${W} ${H}"><g>${fermees}</g><g>${pistes}</g><g>${rms}</g><g id="noms"></g></svg>
 <div class="titre"><h1>Auron <span>pistes ouvertes</span></h1><p>${esc(libDate(bulletin))}</p></div>
 <div class="cpts">${cpt(`${pO} / ${reference.pistes.filter((p) => p.type === 'piste').length}`, 'pistes ouvertes')}${cpt(`${rO} / ${reference.remontees.length}`, 'remontées ouvertes')}${cpt(neige, 'neige')}</div>
 <div class="leg"><span><i style="background:#1fa24a"></i>Verte</span><span><i style="background:#1a73e8"></i>Bleue</span><span><i style="background:#e02424"></i>Rouge</span><span><i style="background:#111"></i>Noire</span><span><i style="background:#10161d;height:4px"></i>Remontée ouverte</span><span><i style="background:#8a949f;height:3px"></i>Fermée</span></div>

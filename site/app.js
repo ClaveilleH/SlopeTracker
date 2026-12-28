@@ -102,10 +102,9 @@
   function dessiner() {
     const svg = $("svg");
     svg.innerHTML = "";
-    const gF = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g");
+    const gF = mk("g"), gP = mk("g"), gR = mk("g");
     const gN = mk("g", { id: "noms-pistes", class: "noms-pistes" });
-    svg.append(gF, gP, gR, gL, gN);
-    dessinerLibelles(gL);
+    svg.append(gF, gP, gR, gN);
     S.cleLib = "";
     const ordre = (a, b) => rang(a) - rang(b);
     function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
@@ -129,77 +128,33 @@
 
   // ---------- noms des pistes (le long des tracés, labels.js) ----------
   const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-  const ctxMesure = document.createElement("canvas").getContext("2d");
-  const POIDS = { "piste-ouverte": "700 ", "piste-fermee": "500 ", "rm-ouverte": "small-caps 600 ", "rm-fermee": "small-caps 500 " };
-  function mesurer(texte, g, fs) {
-    ctxMesure.font = POIDS[g] + fs + "px " + FONT;
-    return ctxMesure.measureText(texte).width + (g.startsWith("rm") ? texte.length * 0.06 * fs : 0);
-  }
-  /** Recalcule les noms quand le niveau de zoom (par paliers) ou le filtre change. */
   function placerNoms() {
     const gN = $("noms-pistes");
-    if (!gN || !S.items.length || !window.AuronLabels) return;
     const sc = view.fit * view.k;
-    const cle = Math.round(Math.log(sc) / Math.log(1.15)) + "|" + [0.23, 0.32, 0.5, 0.6, 0.8].find((seuil) => sc < seuil);
+    if (!gN || !S.items.length || !sc || !window.AuronLabels?.dessiner) return;
+    // Dimensionner pour le plus petit zoom du palier. On conserve ainsi la
+    // marge des traits et le même placement en zoomant et en dézoomant.
+    const seuil = [0.8, 0.6, 0.5, 0.32, 0.23].find((s) => sc >= s) || 0;
+    const palier = Math.max(seuil, 1.1 ** Math.floor(Math.log(sc) / Math.log(1.1)));
+    const cle = palier + "|" + S.sel;
     if (cle === S.cleLib) return;
     S.cleLib = cle;
-    gN.replaceChildren();
-    // En vue d'ensemble, privilégier les secteurs et les tracés. Les noms
-    // apparaissent progressivement pour ne pas se chevaucher sur téléphone.
-    if (sc < 0.23) return;
-    const tous = sc >= 0.8, rmOuv = sc >= 0.5 || S.type === "rm", px = sc < 0.32 ? 10.5 : 11.5;
+    const u = 1 / palier, loin = sc < 0.32, px = loin ? 10.5 : 11.5;
     const items = [];
     for (const it of S.items) {
-      const [points] = it.segments;
-      if (!points || !visible(it)) continue;
-      const ouv = it.etat === "ouverte";
-      if (!ouv && !tous) continue;
-      if (it.kind === "rm" && !rmOuv) continue;
-      items.push({ id: it.id, group: (it.kind === "rm" ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"), points,
-        text: it.libelle, couleur: it.kind === "rm" ? "rm" : it.couleur });
+      if (!it.segments.length || !visible(it)) continue;
+      const ouv = it.etat === "ouverte", rm = it.kind === "rm";
+      const nom = sc >= 0.23 && (ouv || sc >= 0.8) && (!rm || sc >= 0.5 || S.type === "rm");
+      // Demi-épaisseurs à l'écran, pylônes et surlignage compris (style.css).
+      const rayon = it.id === S.sel ? 6.5 : !ouv ? 1 : rm ? (loin ? 2.5 : 4) : (loin ? 1.75 : 3);
+      items.push({ id: it.id, group: (rm ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"),
+        segments: it.segments, rayon: rayon * u, text: nom ? it.libelle : null, couleur: rm ? "rm" : it.couleur });
     }
-    const u = 1 / sc;
-    const taille = (t) => sc >= 0.32 ? ({ secteur: 13, lieu: 12, sommet: 10.5 }[t] || 0) * u : t === "secteur" ? 10 * u : 0;
-    const res = window.AuronLabels.placer(items, {
-      fs: { "piste-ouverte": px * u, "rm-ouverte": (px - 1.5) * u, "piste-fermee": (px - 1.5) * u, "rm-fermee": (px - 2) * u },
-      off: { "piste-ouverte": 4.5 * u, "rm-ouverte": 4 * u, "piste-fermee": 3 * u, "rm-fermee": 3 * u },
-      measure: mesurer,
-      compact: sc < 0.6,
-      obstacles: window.AuronLabels.obstaclesTexte(S.libelles, taille),
+    window.AuronLabels.dessiner(gN, items, {
+      font: FONT, libelles: S.libelles, largeur: W, hauteur: H, loin, compact: sc < 0.6,
+      fs: { "piste-ouverte": px * u, "rm-ouverte": (px - 1.5) * u, "piste-fermee": (px - 1.5) * u, "rm-fermee": (px - 2) * u,
+        secteur: (loin ? 10 : 13) * u, lieu: loin ? 0 : 12 * u, sommet: loin ? 0 : 10.5 * u },
     });
-    const defs = mk("defs");
-    gN.append(defs);
-    for (const r of res) {
-      if (!r.droit) defs.append(mk("path", { id: "np-" + r.id, d: r.d }));
-      const st = "font-size:" + r.fs.toFixed(2) + "px;stroke-width:" + (r.fs * 0.32).toFixed(2) + "px";
-      // halo dans un <text> séparé, sous le texte : aucun halo ne recouvre une lettre voisine
-      for (const halo of [true, false]) {
-        const t = mk("text", { class: "np np-" + r.group + " np-" + r.couleur + (halo ? " np-halo" : ""), style: st });
-        if (r.droit) {
-          t.setAttribute("x", r.x.toFixed(2)); t.setAttribute("y", (r.y + r.fs * 0.32).toFixed(2));
-          t.setAttribute("transform", "rotate(" + r.angle.toFixed(2) + " " + r.x.toFixed(2) + " " + r.y.toFixed(2) + ")");
-          t.textContent = r.text;
-        } else {
-          t.setAttribute("dy", (-r.off).toFixed(2));
-          const tp = mk("textPath", { href: "#np-" + r.id, startOffset: "50%" });
-          tp.textContent = r.text;
-          t.append(tp);
-        }
-        gN.append(t);
-      }
-    }
-  }
-  function dessinerLibelles(g) {
-    for (const l of S.libelles) {
-      const t = mk("text", { x: l.x, y: l.y, class: "lib lib-" + l.type });
-      if (l.alt) {
-        const a = mk("tspan", { x: l.x, dy: "0" }); a.textContent = l.texte;
-        const b = mk("tspan", { x: l.x, dy: "1.15em", class: "alt" }); b.textContent = l.alt;
-        t.append(a, b);
-        t.setAttribute("y", l.y - 4);
-      } else t.textContent = l.texte;
-      g.append(t);
-    }
   }
   function mk(t, a) { const e = document.createElementNS(NS, t); for (const k in a || {}) e.setAttribute(k, a[k]); return e; }
   function appliquerSel() {
@@ -246,6 +201,7 @@
       montrerInfo(S.sel, true);
       if (centrer) centrerSur(S.byId[S.sel]);
     } else $("info").hidden = true;
+    placerNoms();
   }
 
   // ---------- liste ----------

@@ -28,8 +28,7 @@ function items() {
 test('toutes les pistes ouvertes du bulletin reçoivent un libellé', () => {
   const res = AuronLabels.placer(items(), {
     fs: { 'piste-ouverte': 19, 'rm-ouverte': 14, 'piste-fermee': 13, 'rm-fermee': 11.5 },
-    off: { 'piste-ouverte': 10, 'rm-ouverte': 8, 'piste-fermee': 5, 'rm-fermee': 5 },
-    measure, obstacles: [],
+    measure,
   });
   const ouvertes = Object.entries(bulletin.pistes).filter(([, v]) => v.etat === 'ouverte').map(([k]) => k);
   assert.equal(ouvertes.length, 13);
@@ -38,7 +37,43 @@ test('toutes les pistes ouvertes du bulletin reçoivent un libellé', () => {
 
 test('piste ouverte au tracé plus court que son nom : repli en texte droit', () => {
   const res = AuronLabels.placer([{ id: 'x', group: 'piste-ouverte', points: [[0, 0], [20, 10], [30, 40]], text: 'Un nom très très long', couleur: 'noire' }],
-    { fs: { 'piste-ouverte': 19 }, off: { 'piste-ouverte': 10 }, measure, obstacles: [] });
+    { fs: { 'piste-ouverte': 19 }, measure });
   assert.equal(res.length, 1);
   assert.ok(res[0].droit);
+  assert.equal(res[0].text, 'Un nom très très long');
+});
+
+const ligne = (y) => [[0, y], [180, y]];
+const piste = { id: 'a', group: 'piste-ouverte', text: 'Les Nabines', points: ligne(28), rayon: 3 };
+const options = { fs: { 'piste-ouverte': 12, 'rm-ouverte': 10 }, largeur: 180, hauteur: 56, measure };
+
+test('une remontée sans libellé impose de changer de côté, même sur un segment long', () => {
+  const obstacle = { id: 'b', group: 'rm-ouverte', points: ligne(12), rayon: 4 };
+  const [nom] = AuronLabels.placer([piste, obstacle], options);
+  assert.ok(nom.y > 28 + piste.rayon + nom.fs / 2);
+  const [inverse] = AuronLabels.placer([piste, { ...obstacle, points: ligne(44) }], options);
+  assert.ok(inverse.y < 28 - piste.rayon - inverse.fs / 2);
+});
+
+test('dans un couloir trop étroit, le nom réapparaît avec le zoom sans couper les traits', () => {
+  const obstacle = { id: 'b', group: 'rm-ouverte', segments: [ligne(12), ligne(44)], rayon: 4 };
+  assert.deepEqual(AuronLabels.placer([piste, obstacle], options), []);
+  const [nom] = AuronLabels.placer([{ ...piste, rayon: 1.5 }, { ...obstacle, rayon: 2 }],
+    { ...options, fs: { 'piste-ouverte': 6, 'rm-ouverte': 5 } });
+  assert.equal(nom.text, piste.text);
+  assert.ok(Math.abs(nom.y - 28) > 1.5 + nom.fs / 2);
+  assert.ok(Math.abs(nom.y - 28) < 16 - 2 - nom.fs / 2);
+});
+
+test('deux noms occupent des côtés distincts et le troisième attend une place libre', () => {
+  const res = AuronLabels.placer([piste, { ...piste, id: 'b' }, { ...piste, id: 'c' }], { ...options, largeur: 100 });
+  assert.equal(res.length, 2);
+  assert.ok((res[0].y - 28) * (res[1].y - 28) < 0);
+});
+
+test('un tronçon dégagé peut porter le nom quand le premier est encombré', () => {
+  const obstacle = { id: 'b', group: 'rm-ouverte', segments: [ligne(12), ligne(44)], rayon: 4 };
+  const res = AuronLabels.placer([{ ...piste, segments: [ligne(28), ligne(90)] }, obstacle], { ...options, hauteur: 120 });
+  assert.equal(res.length, 1);
+  assert.ok(res[0].y > 60);
 });
