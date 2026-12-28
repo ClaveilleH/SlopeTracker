@@ -6,3 +6,21 @@
 - `plan-original.png` : original non modifié. `plan.jpg` / `plan.webp` : conversions web (même dimensions 2048x1448, les coordonnées de `traces.json` s'y appliquent).
 - À créditer sur la page : « Plan des pistes © Station d'Auron ».
 - Autre plan (non utilisé, plan de la station été/général) : https://hiver.auron.com/wp-content/uploads/2024/12/Plan-Station-Auron-A2-scaled.jpg
+
+## Isola 2000
+
+- [Domaine skiable et plan publié par la station](https://isola2000.com/domaine-skiable/) © Isola 2000 / SEM des Cimes du Mercantour.
+- [Plan PDF 2023–2024, v10](https://isola2000.com/wp-content/uploads/2023/10/isola-2000-v10-2023-2024-hd.pdf).
+  La première page, rendue en 2048 × 1087 avec `pdftoppm`, donne `plan-isola.jpg`.
+- `fond-isola.webp` provient de l’image de relief intégrée au même PDF, extraite avec `pdfimages`
+  et réduite à 2048 px de large. Le cadrage est aligné sur le bas du plan.
+- Les tracés et libellés de `data/isola-2000/` sont repérés sur cette édition en pixels du plan.
+  Les interruptions de tracé sous les légendes sont interpolées. Les correspondances avec
+  les noms du bulletin actuel sont approximatives. Le tracé « Accès Chalets Merc. » reste à identifier.
+
+## Interface
+
+- `manrope.woff2` est la police variable latine de [Manrope](https://fontsource.org/fonts/manrope)
+  (`@fontsource-variable/manrope`). [Licence OFL](manrope-LICENSE.txt).
+- `icons.svg` regroupe des icônes de [Lucide](https://lucide.dev/) (`lucide-static`).
+  [Licences des icônes](lucide-LICENSE.txt).

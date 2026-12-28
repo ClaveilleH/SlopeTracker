@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import { lireDate } from './bulletin.mjs';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 
-// Coordonnées normalisées du bulletin JPEG. Les règles bleues délimitent les lignes.
+// Coordonnées normalisées du bulletin. Les règles bleues délimitent les lignes.
 const LARGEUR = 990, HAUTEUR = 1400;
 const COL_PISTES = [39, 70, 250, 323, 395];
 const COL_RM = [408, 585, 658];
@@ -13,18 +14,30 @@ const TABLEAUX = [
 ];
 const COULEURS = ['verte', 'bleue', 'rouge', 'noire'];
 const TYPES_RM = ['TCD', 'TS', 'TK', 'TAPIS'];
-const MOIS = 'janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ');
-const JOURS = 'dimanche lundi mardi mercredi jeudi vendredi samedi'.split(' ');
 const sansAccents = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const cle = (texte) => sansAccents(texte).replace(/[^a-z0-9]/g, '');
 const VARIANTES_OCR = {
-  jomartin: '1omartin', ouvertes: 'quvertes', stadedeslalom: 'stadedeslalcm', tsf4marmottes: 'tsf4amarmottes',
+  jomartin: ['1omartin'], ouvertes: ['quvertes', 'cuvertes'], stadedeslalom: ['stadedeslalcm'],
+  tsf4marmottes: ['tsf4amarmottes', 'tsfamarmottes'], tcd8mercantour: ['tcdemercantour'],
+  tsd6valette: ['tsdevalette'], pisteageant: ['pisteageants'], calada: ['clarada'],
 };
 
-function pixels(buffer) {
-  const { width, height, data } = jpeg.decode(buffer, {
-    maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false,
+// Le bulletin est parfois diffusé directement en PDF. Garder la même géométrie
+// et les mêmes contrôles pour les scans et les pages avec couche texte.
+function decoder(buffer) {
+  if (buffer.subarray(0, 5).toString() !== '%PDF-') {
+    return jpeg.decode(buffer, { maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false });
+  }
+  const rendu = spawnSync('pdftoppm', ['-singlefile', '-scale-to', String(HAUTEUR * 2), '-png', '-'], {
+    input: buffer, timeout: 15000, maxBuffer: 12 * 1024 * 1024,
   });
+  if (rendu.error) throw new Error(`Conversion PDF impossible (poppler-utils) : ${rendu.error.message}`);
+  if (rendu.status !== 0) throw new Error('Bulletin PDF illisible');
+  return PNG.sync.read(rendu.stdout);
+}
+
+function pixels(buffer) {
+  const { width, height, data } = decoder(buffer);
   if (width < LARGEUR || Math.abs(width / height - LARGEUR / HAUTEUR) > 0.015) {
     throw new Error('Dimensions du bulletin Isola inattendues');
   }
@@ -41,18 +54,18 @@ function pixels(buffer) {
   };
 }
 
-function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false) {
+function grille(image, colonnes, [haut, bas], tailles, nom, entete = false, couverture = 0.88) {
   const x0 = colonnes[0] + 4, x1 = colonnes.at(-1) - 4;
   const traits = [];
   let precedent = -Infinity;
   for (let y = haut - 4; y <= bas + 4; y++) {
     let bleus = 0;
     for (let x = x0; x < x1; x++) if (image.bleu(x, y)) bleus++;
-    if (bleus < (x1 - x0) * 0.88) continue;
+    if (bleus < (x1 - x0) * couverture) continue;
     if (y > precedent + 1) traits.push(y);
     precedent = y;
   }
-  if (traits.length !== nbLignes + 1 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
+  if (!tailles.includes(traits.length - 1) || Math.abs(traits[0] - haut) > 4 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
     throw new Error(`Grille incomplète ou déplacée (${nom})`);
   }
   const y0 = traits[Number(entete)], y1 = traits.at(-1);
@@ -85,8 +98,8 @@ function lireCoche(image, [gauche, haut, droite, bas], nom) {
   return true;
 }
 
-// Une seule passe Tesseract. Chaque extrait occupe sa propre ligne, y compris si l'OCR ne lit rien.
-function lireTextes(image, extraits) {
+// Une bande par passe Tesseract. Chaque extrait occupe sa propre ligne, y compris si l'OCR ne lit rien.
+function lireTextes(image, extraits, seuil) {
   const pas = 56;
   const bande = new PNG({ width: 670, height: extraits.length * pas });
   bande.data.fill(255);
@@ -97,7 +110,7 @@ function lireTextes(image, extraits) {
       const debutY = i * pas + (pas - h) / 2;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          if (image.gris(gauche + x / 2, haut + y / 2) < 120) {
+          if (image.gris(gauche + x / 2, haut + y / 2) < seuil) {
             const p = 4 * ((debutY + y) * bande.width + debutX + x);
             bande.data.fill(0, p, p + 3);
           }
@@ -119,17 +132,17 @@ function lireTextes(image, extraits) {
   return mots.map((ligne) => ligne.join(' '));
 }
 
-function lireDate(texte) {
-  const m = sansAccents(texte).match(/^([a-z]+) (\d{1,2}) ([a-z]+) (20\d{2})$/);
-  if (m) {
-    const [, semaine, j, mois, an] = m;
-    const mm = MOIS.indexOf(mois);
-    const date = new Date(Date.UTC(Number(an), mm, Number(j)));
-    if (mm >= 0 && date.getUTCMonth() === mm && date.getUTCDate() === Number(j) && JOURS[date.getUTCDay()] === semaine) {
-      return date.toISOString().slice(0, 10);
+// Le bloc de récapitulation a changé de position indépendamment des tableaux.
+function colonnesRecap(image) {
+  for (const colonnes of [[705, 758, 811, 915], [695, 749, 803, 908]]) {
+    const [x] = colonnes;
+    let bleus = 0;
+    for (let y = 858; y < 945; y++) {
+      if ([-2, -1, 0, 1, 2].some((dx) => image.bleu(x + dx, y))) bleus++;
     }
+    if (bleus > 70) return colonnes;
   }
-  throw new Error(`Date du bulletin illisible : ${texte}`);
+  throw new Error('Récapitulatif introuvable');
 }
 
 export function parseBulletinIsola(buffer, reference) {
@@ -146,10 +159,19 @@ export function parseBulletinIsola(buffer, reference) {
     const [gauche, separation, droite] = colonnes.slice(n);
     for (const table of TABLEAUX) {
       const items = reference[kind].filter((i) => i.secteur === table.secteur);
-      const lignes = grille(image, colonnes, table[kind], items.length + Number(!!table.entete), `${table.secteur}, ${kind}`, table.entete);
+      const tailles = [items.length + Number(!!table.entete)];
+      const pelevos = items.findIndex((i) => i.id === 'rm-tcd4-pelevos');
+      if (pelevos >= 0) tailles.push(items.length - 1);
+      const lignes = grille(image, colonnes, table[kind], tailles, `${table.secteur}, ${kind}`, table.entete);
       if (table.entete) {
         const [y0, y1] = lignes.shift();
         ajouterTexte([separation + 4, y0 + 3, droite - 4, y1 - 3], 'Ouvertes');
+      }
+      // Seule variante admise : TCD4 absent à Pélevos. L'OCR doit confirmer
+      // chaque libellé, notamment les deux lignes qui suivent la suppression.
+      if (lignes.length < items.length) {
+        const [absent] = items.splice(pelevos, 1);
+        resultats[absent.id] = { etat: 'inconnu', methode: 'absent' };
       }
       for (const [i, item] of items.entries()) {
         const [y0, y1] = lignes[i];
@@ -162,34 +184,56 @@ export function parseBulletinIsola(buffer, reference) {
   }
 
   const recap = extraits.length;
-  const [, ...lignesRecap] = grille(image, [705, 758, 811, 915], [832, 945], 5, 'récapitulatif', true);
+  const colonnes = colonnesRecap(image);
+  const [a, b, c, d] = colonnes;
+  // Une cellule colorée peut recouvrir un quart du trait bleu.
+  const [, ...lignesRecap] = grille(image, colonnes, [832, 945], [5], 'récapitulatif', true, 0.75);
   for (const [y0, y1] of lignesRecap) {
-    extraits.push([[708, y0 + 3, 754, y1 - 3], [761, y0 + 3, 806, y1 - 3], [868, y0 + 3, 912, y1 - 3]]);
+    extraits.push([[a + 3, y0 + 3, b - 4, y1 - 3], [b + 3, y0 + 3, c - 4, y1 - 3], [c + 57, y0 + 3, d - 3, y1 - 3]]);
   }
-  const textes = lireTextes(image, extraits);
-  const date_bulletin = lireDate(textes[0]);
-  const neige = sansAccents(textes[1]).match(/^bas\s+(\d{1,3})\s*cm\s+haut\s+(\d{1,3})\s*cm$/);
-  if (!neige) throw new Error(`Enneigement illisible : ${textes[1]}`);
-  for (const { i, attendu } of textesAttendus) {
-    const lu = cle(textes[i]), normalise = cle(attendu);
-    if (lu !== normalise && lu !== VARIANTES_OCR[normalise]) {
-      throw new Error(`Ligne « ${attendu} » illisible ou déplacée : ${textes[i] || '(vide)'}`);
+
+  // Sur une ligne illisible, réessayer avec un autre contraste sans jamais
+  // deviner un libellé, un chiffre ou une coche.
+  const passes = {};
+  function lire(i, reconnaitre, champ) {
+    for (const seuil of [120, 100, 145]) {
+      passes[seuil] ??= lireTextes(image, extraits, seuil);
+      const valeur = reconnaitre(passes[seuil][i]);
+      if (valeur) return valeur;
     }
+    throw new Error(`${champ} : ${passes[120][i] || '(vide)'}`);
   }
+  const { date_bulletin } = lire(0, lireDate, 'Date du bulletin illisible');
+  const neige = lire(1, (t) => sansAccents(t).match(/^bas\s*(\d{1,3})\s*cm\s*haut\s*(\d{1,3})\s*cm$/), 'Enneigement illisible');
+  for (const { i, attendu } of textesAttendus) {
+    const nom = cle(attendu);
+    lire(i, (t) => cle(t) === nom || VARIANTES_OCR[nom]?.includes(cle(t)), `Ligne « ${attendu} » illisible ou déplacée`);
+  }
+  const annonces = {};
   for (const [i, type] of TYPES_RM.entries()) {
-    const lu = textes[recap + i].match(/^(TCD|TS|TK|TAPIS) (\d{1,2}) (\d{1,2})$/i);
-    if (!lu || lu[1].toUpperCase() !== type) throw new Error(`Récapitulatif illisible (${type}) : ${textes[recap + i]}`);
-    if (Number(lu[2]) !== compteurs.remontees[type] || Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
+    const lu = lire(recap + i, (t) => t.match(/^(TCD|TS|TK|TAPIS) (\d{1,2}) (\d{1,2})$/i), `Récapitulatif illisible (${type})`);
+    annonces[type] = Number(lu[2]);
+    if (lu[1].toUpperCase() !== type || Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
       throw new Error(`Compteurs incohérents avec les coches (${type} / ${COULEURS[i]})`);
     }
   }
 
+  const rm = compteurs.remontees;
+  // Les bulletins des 28 et 29 décembre comptent un TK sous TCD.
+  // N'accepter que ce transfert précis, à total constant, dans la grille courte.
+  const transfert = remontees['rm-tcd4-pelevos']?.methode === 'absent'
+    && annonces.TCD === rm.TCD + 1 && annonces.TK === rm.TK - 1;
+  if (annonces.TS !== rm.TS || annonces.TAPIS !== rm.TAPIS ||
+      (!transfert && (annonces.TCD !== rm.TCD || annonces.TK !== rm.TK))) {
+    throw new Error('Compteurs incohérents avec les coches des remontées');
+  }
   const [bas, haut] = neige.slice(1).map(Number);
   const compter = (items) => Object.values(items).filter((i) => i.etat === 'ouverte').length;
   return {
     date_bulletin,
     neige: { min_cm: Math.min(bas, haut), max_cm: Math.max(bas, haut) },
     pistes, remontees,
+    avertissements: transfert ? ['Répartition TK/TCD différente du récapitulatif, total vérifié.'] : [],
     resume: {
       pistes_ouvertes: compter(pistes), pistes_total: reference.pistes.length,
       remontees_ouvertes: compter(remontees), remontees_total: reference.remontees.length,

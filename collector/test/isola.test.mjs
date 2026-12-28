@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,15 @@ function source(image) {
   };
 }
 
+// Effacer une cellule du bulletin en coordonnées normalisées du lecteur.
+function sansZone(image, [x0, y0, x1, y1]) {
+  const pixels = jpeg.decode(image);
+  const gauche = Math.round(x0 * pixels.width / 990), droite = Math.round(x1 * pixels.width / 990);
+  const haut = Math.round(y0 * pixels.height / 1400), bas = Math.round(y1 * pixels.height / 1400);
+  for (let y = haut; y < bas; y++) pixels.data.fill(255, 4 * (y * pixels.width + gauche), 4 * (y * pixels.width + droite));
+  return jpeg.encode(pixels, 95).data;
+}
+
 test('repère le JPEG original dans le bulletin officiel', () => {
   assert.equal(trouverImageBulletin(HTML), IMAGE);
   assert.throws(() => trouverImageBulletin(HTML.replace(IMAGE, '/logo.png')), /Adresse inattendue/);
@@ -49,9 +59,9 @@ test('les tentatives Isola conservent le JSON en cas d’erreur réseau ou de JP
   const dossier = dossierTemporaire(t);
   const fichier = path.join(dossier, 'bulletin.json');
   fs.writeFileSync(fichier, LIVE);
-  await assert.rejects(collecterIsola({ dossier, fetcher: async () => { throw new Error('Connexion interrompue'); } }), /Connexion interrompue/);
+  await assert.rejects(collecterIsola({ dossier, delais: [], fetcher: async () => { throw new Error('Connexion interrompue'); } }), /Connexion interrompue/);
   assert.equal(fs.readFileSync(fichier, 'utf8'), LIVE);
-  await assert.rejects(collecterIsola({ dossier, fetcher: source('Image incomplète') }));
+  await assert.rejects(collecterIsola({ dossier, delais: [], fetcher: source('Image incomplète') }));
   assert.equal(fs.readFileSync(fichier, 'utf8'), LIVE);
   const resultat = await collecterIsola({
     dossier, horloge: JOUR, ignorerSiAJour: true, fetcher: () => { assert.fail('Le bulletin du jour est déjà collecté'); },
@@ -78,16 +88,66 @@ test('rejoue le JPEG officiel du 12 décembre et refuse un bulletin périmé, un
   assert.equal((await collecterIsola({ ...options, horloge: demain, ignorerSiAJour: true })).code, 2);
   assert.equal(fs.readFileSync(fichier, 'utf8'), original);
 
-  const sansZone = ([x0, y0, x1, y1]) => {
-    const pixels = jpeg.decode(image);
-    const gauche = Math.round(x0 * pixels.width / 990), droite = Math.round(x1 * pixels.width / 990);
-    const haut = Math.round(y0 * pixels.height / 1400), bas = Math.round(y1 * pixels.height / 1400);
-    for (let y = haut; y < bas; y++) pixels.data.fill(255, 4 * (y * pixels.width + gauche), 4 * (y * pixels.width + droite));
-    return jpeg.encode(pixels, 95).data;
-  };
-  const sansLouveteau = sansZone([73, 263, 247, 278]);
+  const sansLouveteau = sansZone(image, [73, 263, 247, 278]);
   await assert.rejects(collecterIsola({ ...options, fetcher: source(sansLouveteau) }), /Ligne « Louveteau » illisible/);
-  const sansCocheChapelle = sansZone([276, 309, 298, 323]);
+  const sansCocheChapelle = sansZone(image, [276, 309, 298, 323]);
   await assert.rejects(collecterIsola({ ...options, fetcher: source(sansCocheChapelle) }), /Compteurs incohérents/);
+  assert.equal(fs.readFileSync(fichier, 'utf8'), original);
+});
+
+test('reconnaît aussi un PDF du bulletin et refuse une source externe', () => {
+  const page = HTML.replace(/<img src="https:[^>]*>/, '<a href="/wp-content/uploads/bulletin.pdf">PDF</a>');
+  assert.equal(trouverImageBulletin(page), 'https://isola2000.com/wp-content/uploads/bulletin.pdf');
+  assert.throws(() => trouverImageBulletin(page.replace('href="/', 'href="https://example.org/')), /Adresse inattendue/);
+});
+
+// https://isola2000.com/wp-content/uploads/2026/12/28-12-26-page-0001.jpg
+const image28 = fs.readFileSync(new URL('fixtures/isola-2026-12-28.jpg', import.meta.url));
+const jour28 = () => new Date('2026-12-27T23:05Z');
+test('Isola 28 décembre : grille courte, relance réseau, bulletin du lendemain, ligne et coche effacées', async (t) => {
+  const dossier = dossierTemporaire(t);
+  const fichier = path.join(dossier, 'bulletin.json');
+  const options = { dossier, horloge: jour28, delais: [0] };
+  let essais = 0;
+  const fetcher = async (url) => {
+    if (url === PAGE && ++essais === 1) return new Response('', { status: 503 });
+    return source(image28)(url);
+  };
+  assert.equal((await collecterIsola({ ...options, fetcher })).code, 0);
+  assert.equal(essais, 2);
+  const original = fs.readFileSync(fichier, 'utf8');
+  const b = JSON.parse(original);
+  assert.equal(b.date_bulletin, '2026-12-28');
+  assert.equal(b.resume.pistes_ouvertes, 31);
+  assert.equal(b.resume.remontees_ouvertes, 14);
+  assert.equal(b.remontees['rm-tcd4-pelevos'].etat, 'inconnu');
+  assert.equal(b.remontees['rm-tk-plateau'].etat, 'ouverte');
+  assert.equal(b.remontees['rm-tk-roubines'].etat, 'ouverte');
+  assert.deepEqual(b.neige, { min_cm: 60, max_cm: 80 });
+  assert.equal((await collecterIsola({ ...options, fetcher, horloge: JOUR })).code, 2);
+  const sansNom = sansZone(image28, [73, 263, 247, 278]);
+  const sansCoche = sansZone(image28, [276, 309, 298, 323]);
+  await assert.rejects(collecterIsola({ ...options, fetcher: source(sansNom) }), /Ligne « Louveteau »/);
+  await assert.rejects(collecterIsola({ ...options, fetcher: source(sansCoche) }), /Compteurs incohérents/);
+  assert.equal(fs.readFileSync(fichier, 'utf8'), original);
+});
+
+test('Isola : le même bulletin en PDF et en JPEG donne les mêmes ouvertures', async (t) => {
+  const dossier = dossierTemporaire(t);
+  const fichier = path.join(dossier, 'bulletin.json');
+  const options = { dossier, horloge: jour28, delais: [] };
+  await collecterIsola({ ...options, fetcher: source(image28) });
+  const { source: jpegSource, ...attendu } = JSON.parse(fs.readFileSync(fichier));
+  // Emballer le JPEG dans un PDF local, sans deuxième copie du document dans Git.
+  const pdf = execFileSync('tesseract', ['stdin', 'stdout', '-l', 'eng', 'pdf'], { input: image28, timeout: 20000 });
+  const lien = jpegSource.image.replace('.jpg', '.pdf');
+  const page = HTML.replace(/<img src="https:[^>]*>/, '<a href="' + lien + '">Bulletin</a>');
+  const fetcher = async (url) => new Response(url === PAGE ? page : pdf);
+  assert.equal((await collecterIsola({ ...options, fetcher })).code, 0);
+  const original = fs.readFileSync(fichier, 'utf8');
+  const { source: pdfSource, ...resultat } = JSON.parse(original);
+  assert.equal(pdfSource.image, lien);
+  assert.deepEqual(resultat, attendu);
+  await assert.rejects(collecterIsola({ ...options, fetcher: source(pdf.subarray(0, 100)) }), /incomplet/);
   assert.equal(fs.readFileSync(fichier, 'utf8'), original);
 });

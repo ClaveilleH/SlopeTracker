@@ -123,7 +123,7 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 <img src="${fondDataUrl}">
 <svg id="svg" viewBox="0 0 ${W} ${H}"><g>${fermees}</g><g>${labs}</g><g>${pistes}</g><g>${rms}</g><g id="noms"></g></svg>
 <div class="titre"><h1>Auron <span>pistes ouvertes</span></h1><p>${esc(libDate(bulletin))}</p></div>
-<div class="cpts">${cpt(`${pO} / ${reference.pistes.length}`, 'pistes ouvertes')}${cpt(`${rO} / ${reference.remontees.length}`, 'remontées ouvertes')}${cpt(neige, 'neige')}</div>
+<div class="cpts">${cpt(`${pO} / ${reference.pistes.filter((p) => p.type === 'piste').length}`, 'pistes ouvertes')}${cpt(`${rO} / ${reference.remontees.length}`, 'remontées ouvertes')}${cpt(neige, 'neige')}</div>
 <div class="leg"><span><i style="background:#1fa24a"></i>Verte</span><span><i style="background:#1a73e8"></i>Bleue</span><span><i style="background:#e02424"></i>Rouge</span><span><i style="background:#111"></i>Noire</span><span><i style="background:#10161d;height:4px"></i>Remontée ouverte</span><span><i style="background:#8a949f;height:3px"></i>Fermée</span></div>
 <div class="src">Bulletin officiel d'Auron · tracés approximatifs · site non officiel</div>
 <script>${labelsJs.replace(/<\/script/gi, '<\\/script')}</script>

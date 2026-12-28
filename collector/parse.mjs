@@ -2,11 +2,10 @@
 // 1) couche texte du SVG (noms, coches, horaires, date, neige, récapitulatif)
 // 2) analyse de pixels du rendu PNG pour les coches absentes du texte et le tampon « FERME »
 import { PNG } from 'pngjs';
+import { lireDate } from './bulletin.mjs';
 
 const PITCH = 21.9;           // pas des lignes du tableau (coordonnées SVG)
 const FIRST_ROW_DY = 43.6;    // ligne 1 d'un secteur = y de l'en-tête « Ouverte » + 43,6
-const MONTHS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
-
 // Colonnes (x SVG) des cellules « Ouverte » / « Fermée »
 const COLS = {
   piste: { open: [236, 268], closed: [297, 330], nameX: [30, 72] },
@@ -16,7 +15,7 @@ const STAMP_GUTTER = [345, 383]; // gouttière entre tableau pistes et remontée
 const PIXEL_MIN = 40;            // nb de pixels (à l'échelle 2) pour valider une coche
 const STAMP_DENSITY = 0.03;      // part de pixels noirs dans la gouttière => tampon
 
-export const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+export const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '').toUpperCase();
 
 const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -90,7 +89,7 @@ function locateRows(list, nameItems, headerY, warnings) {
 }
 
 export function parseBulletin(svg, pngBuffer, reference) {
-  const warnings = [];
+  const warnings = [], notes = [];
   const items = readTexts(svg);
   const png = PNG.sync.read(pngBuffer);
   const vb = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
@@ -98,26 +97,19 @@ export function parseBulletin(svg, pngBuffer, reference) {
   const count = makePixels(png, scale);
 
   // --- date et neige
-  const dateItem = items.map((i) => i.t.match(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+(\d{1,2})\s+(\S+)\s+(\d{4})$/i)).find(Boolean);
-  let date_bulletin = null;
-  let libelle_date = null;
-  if (dateItem) {
-    libelle_date = dateItem[0];
-    const mo = MONTHS.indexOf(norm(dateItem[3]).toLowerCase());
-    if (mo >= 0) date_bulletin = `${dateItem[4]}-${String(mo + 1).padStart(2, '0')}-${dateItem[2].padStart(2, '0')}`;
-  }
+  const { date_bulletin = null, libelle_date = null } = items.map((i) => lireDate(i.t)).find(Boolean) || {};
   if (!date_bulletin) warnings.push('Date du bulletin introuvable');
-  const sn = items.map((i) => i.t.match(/mini\s*:\s*(\d+)\s*cm\s+maxi\s*:\s*(\d+)\s*cm/i)).find(Boolean);
+  const sn = items.map((i) => i.t.match(/mini\s*:\s*(\d+)\s*cm\s*maxi\s*:\s*(\d+)\s*cm/i)).find(Boolean);
   const neige = sn ? { min_cm: +sn[1], max_cm: +sn[2] } : null;
-  if (!neige) warnings.push('Hauteur de neige introuvable');
+  if (!neige || neige.min_cm > neige.max_cm) warnings.push('Hauteur de neige introuvable ou incohérente');
 
   // --- secteurs : titres et en-têtes de colonnes
   const titles = {};
   for (const s of reference.secteurs) {
-    const t = items.find((i) => norm(i.t) === `SECTEUR ${norm(s)}`);
+    const t = items.find((i) => norm(i.t) === `SECTEUR${norm(s)}`);
     if (t) titles[s] = t.y; else warnings.push(`Titre du secteur « ${s} » introuvable`);
   }
-  const headerYs = items.filter((i) => i.t === 'Ouverte' && i.x < 300).map((i) => i.y).sort((a, b) => a - b);
+  const headerYs = items.filter((i) => norm(i.t) === 'OUVERTE' && i.x < 300).map((i) => i.y).sort((a, b) => a - b);
   const headerY = {};
   for (const s of reference.secteurs) {
     if (titles[s] == null) continue;
@@ -201,7 +193,7 @@ export function parseBulletin(svg, pngBuffer, reference) {
     else if (row.y != null && items.some((c) => c.x > 600 && c.x < 700 && Math.abs(c.y - row.y) < 8 && /^R[ée]serv/i.test(c.t))) {
       s = { etat: 'fermee', methode: 'texte' }; // tapis « Réservés ESF » : pas ouvert au public
     } else s = state(ref, row, 'lift', warn);
-    if (s.etat === 'ouverte' && !hours) warn(`${ref.nom} : horaires introuvables`);
+    if (s.etat === 'ouverte' && !hours) notes.push(`${ref.nom} : horaires introuvables`);
     remontees[ref.id] = { etat: s.etat, horaires: hours, methode: s.methode };
   });
 
@@ -228,26 +220,32 @@ export function parseBulletin(svg, pngBuffer, reference) {
     lc[{ TPH: 'TPH/TC', TC: 'TPH/TC', TS: 'TS', TK: 'TK' }[r.type] ?? 'Télécorde/ Tapis']++;
   });
   const near = (x0, x1, y, dy = 3) => items.find((c) => c.x >= x0 && c.x <= x1 && Math.abs(c.y - y) < dy && /^\d+$/.test(c.t));
-  let recapOk = false;
+  let controles = 0;
   for (const [letter, couleur] of [['V', 'verte'], ['B', 'bleue'], ['R', 'rouge'], ['N', 'noire']]) {
     const l = items.find((c) => c.x > 780 && c.x < 800 && c.t === letter && c.y > 560 && c.y < 720);
     const n = l && near(860, 880, l.y);
     if (!n) continue;
-    recapOk = true;
+    controles++;
     if (+n.t !== pc[couleur]) warn(`Récapitulatif : ${n.t} piste(s) ${couleur}(s) annoncée(s), ${pc[couleur]} trouvée(s)`);
   }
   for (const label of Object.keys(lc)) {
     const l = items.find((c) => c.x > 900 && c.x < 1000 && norm(c.t) === norm(label) && c.y > 560 && c.y < 720);
     const n = l && near(1040, 1070, l.y);
     if (!n) continue;
-    recapOk = true;
+    controles++;
+    // Les trois tapis réservés à l'ESF peuvent figurer dans le récapitulatif,
+    // alors qu'ils ne sont jamais ouverts au public.
+    if (label === 'Télécorde/ Tapis' && +n.t === 3 && items.some((i) => norm(i.t) === 'RESERVESESF')) {
+      notes.push('Écart avec le récapitulatif des télécordes et tapis. Les tapis réservés à l’ESF sont exclus des ouvertures publiques.');
+      continue;
+    }
     if (+n.t !== lc[label]) warn(`Récapitulatif : ${n.t} remontée(s) ${label} annoncée(s), ${lc[label]} trouvée(s)`);
   }
-  if (!recapOk) warn('Récapitulatif des totaux introuvable : vérification impossible');
+  if (controles < 8) warn(`Récapitulatif incomplet : ${controles}/8 compteurs lisibles`);
 
   const resume = {
     pistes_ouvertes: Object.values(pc).reduce((a, b) => a + b, 0),
     remontees_ouvertes: Object.values(lc).reduce((a, b) => a + b, 0),
   };
-  return { date_bulletin, libelle_date, neige, secteurs, pistes, remontees, resume, avertissements: warnings };
+  return { date_bulletin, libelle_date, neige, secteurs, pistes, remontees, resume, valide: warnings.length === 0, avertissements: [...warnings, ...notes] };
 }

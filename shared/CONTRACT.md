@@ -1,25 +1,16 @@
 # Contrat commun collecteur ↔ site
 
-## Architecture
+## Collecte
 
-```
-siteAuron/
-  shared/     reference.json (liste fixe des pistes/remontées), exemples de bulletin, ce contrat
-  collector/  collecte quotidienne (Node + Playwright) → écrit bulletin.json
-  site/       site statique (HTML/CSS/JS sans build) qui lit data/bulletin.json et colore la carte
-  deploy/     cron, exemple nginx, script d'installation pour le VPS
-```
+Les collecteurs Node écrivent dans `site/data/` pour Auron (`AURON_OUT_DIR`) et
+`site/data/isola-2000/` pour Isola 2000 (`ISOLA_OUT_DIR`). Le site statique utilise
+`bulletin.json`, `reference.json`, `traces.json` et les libellés de chaque dossier.
 
-Hébergement : VPS de Hugo (Linux), collecte par **cron**, site statique servi par nginx.
-Le collecteur écrit dans `site/data/` (configurable via variable d'environnement `AURON_OUT_DIR`).
+## Auron
 
-## Source
-
-- Page : https://hiver.auron.com/bulletin-des-pistes/ → iframe Calaméo, bkcode `0054275170a40615b3662`.
-- Calaméo refuse curl/fetch hors navigateur (réponse vide ou 403). Il faut un navigateur Playwright
-  (Chromium) qui charge la page d'Auron, puis intercepter :
-  - `https://d.calameo.com/viewer/book/get?bkcode=...` (JSON : `content.key` = `AAMMJJhhmmss-hash`, date de publication)
-  - `https://ps.calameoassets.com/<key>/p1.svgz?_token_=...` (la page en SVG ; la récupérer via `fetch` **dans la frame Calaméo**)
+- [Page du bulletin](https://hiver.auron.com/bulletin-des-pistes/) avec lecteur Calaméo.
+- Chromium charge la page et Playwright lit directement la réponse `p1.svgz` ou `p1.svg`.
+  Les métadonnées du livre (`content.key`) sont facultatives.
 - Le SVG (viewBox 1131×1600) contient des `<text transform="matrix(a 0 0 d X Y)">` : noms, lettres de couleur
   (V/B/R/N en x≈41), coches `✓` (colonne « Ouverte » pistes x≈248-251, remontées x≈661-663) et `x`
   (colonne « Fermée » pistes x≈310, remontées x≈721). Date : texte « Samedi 12 Décembre 2026 ».
@@ -27,8 +18,14 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
   texte mais dans l'`<image>` de fond. Il faut compléter par une analyse des pixels d'un rendu
   (vert = ouvert, rouge = fermé, dans la cellule de la ligne) en se basant sur `shared/reference.json`
   (ordre des lignes) pour retrouver les lignes sans texte.
-- Exemples : `shared/exemple-bulletin-2026-12-12.svg` et `.png`, prototype d'extraction `shared/prototype-parse.py`
-  (~85 % correct).
+- Le SVG d’exemple se trouve dans `shared/exemple-bulletin-2026-12-12.svg` et le rendu de test
+  dans `collector/test/fixtures/exemple-2026-12-12.png`. Les noms et les dates peuvent apparaître sans espaces.
+
+## Isola 2000
+
+Le [bulletin](https://isola2000.com/bulletin-pistes/) est lu en JPEG ou en PDF de même mise en page.
+Le lecteur contrôle la grille, les noms, les coches et le récapitulatif. Voir les
+[variantes reconnues](../collector/README.md#isola-2000).
 
 ## Format de `bulletin.json`
 
@@ -36,20 +33,27 @@ Le collecteur écrit dans `site/data/` (configurable via variable d'environnemen
 {
   "date_bulletin": "2026-12-12",
   "libelle_date": "Samedi 12 Décembre 2026",
+  "exemple": false,
   "recupere_le": "2026-12-12T07:05:12+01:00",
   "source": { "bkcode": "0054275170a40615b3662", "key": "261211162220-...", "publie_le": "2026-12-11T16:22:20" },
   "neige": { "min_cm": 40, "max_cm": 50 },
   "secteurs": { "Las Donnas": "ouvert", "Sauma Longue": "ouvert", "Demandols": "ouvert", "Lieuson": "ferme" },
-  "pistes":    { "<id de reference.json>": { "etat": "ouverte" | "fermee" | "inconnu", "methode": "texte" | "pixels" | "secteur-ferme" } },
-  "remontees": { "<id>": { "etat": "ouverte" | "fermee" | "inconnu", "horaires": "09h00-16h30", "methode": "..." } },
-  "resume": { "pistes_ouvertes": 13, "remontees_ouvertes": 8 },
+  "pistes":    { "les-nabines": { "etat": "ouverte", "methode": "texte" } },
+  "remontees": { "rm-teleriou": { "etat": "ouverte", "horaires": "8h30-17h30", "methode": "texte" } },
+  "resume": { "pistes_ouvertes": 13, "pistes_total": 45, "remontees_ouvertes": 8, "remontees_total": 18 },
   "avertissements": ["..."]
 }
 ```
 
-- Les ids sont ceux de `shared/reference.json` (stables). Une piste du bulletin absente de la référence
-  → ajoutée dans `avertissements`, jamais ignorée en silence.
-- Le collecteur écrit d'abord dans un fichier temporaire puis renomme (écriture atomique), et archive
-  une copie `site/data/archive/AAAA-MM-JJ.json` + le PNG du bulletin `site/data/archive/AAAA-MM-JJ.png`.
-- Si la date du bulletin n'est pas celle du jour, ou s'il reste des `inconnu`, le JSON est quand même
-  écrit mais le code de sortie est non nul (2 = bulletin pas à jour, 3 = états inconnus) pour que cron alerte.
+- Dans cet exemple abrégé, une ligne par catégorie est représentée. Les états sont `ouverte`,
+  `fermee` ou `inconnu`. Les méthodes sont `texte`, `pixels`, `secteur-ferme` ou `absent`.
+- Les identifiants sont stables et proviennent de la référence de chaque station. Pour Auron, maintenir
+  `shared/reference.json` identique à `site/data/reference.json`. Le total des pistes exclut les autres activités.
+- À Isola, `source` contient `page` et `image` (adresse du document). `libelle_date`, `secteurs`
+  et les horaires sont facultatifs. Seule la ligne TCD4 absente de la grille courte peut avoir
+  `etat: "inconnu"` et `methode: "absent"` dans un bulletin publié.
+- La publication se fait par fichier temporaire puis renommage atomique, après validation
+  de la lecture et du jour à Paris. Une erreur de lecture (code 3 à Auron, 1 à Isola)
+  ou une date différente (code 2) conserve les données précédentes.
+- Auron archive également les fichiers `archive/AAAA-MM-JJ.{json,png,svg}`.
+  Le rejeu d’un fichier local est marqué par `exemple: true`.

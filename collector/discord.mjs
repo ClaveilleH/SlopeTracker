@@ -34,7 +34,8 @@ function dateFr(iso) {
 }
 
 export function buildContent(b, roleId = '') {
-  const nP = Object.keys(b.pistes || {}).length, nR = Object.keys(b.remontees || {}).length;
+  const nP = b.resume?.pistes_total ?? Object.keys(b.pistes || {}).length;
+  const nR = b.resume?.remontees_total ?? Object.keys(b.remontees || {}).length;
   const oP = b.resume?.pistes_ouvertes ?? Object.values(b.pistes || {}).filter((p) => p.etat === 'ouverte').length;
   const oR = b.resume?.remontees_ouvertes ?? Object.values(b.remontees || {}).filter((p) => p.etat === 'ouverte').length;
   let line = `⛷️ Pistes d'Auron — ${dateFr(b.date_bulletin)} : ${oP}/${nP} pistes, ${oR}/${nR} remontées ouvertes`;

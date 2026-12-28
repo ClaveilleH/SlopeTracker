@@ -1,51 +1,39 @@
 # SlopeTracker — pistes ouvertes à Auron et Isola 2000
 
 Le site affiche les pistes, les remontées et l’enneigement d’Auron à l’accueil et d’Isola 2000 sur
-`?station=isola-2000`. Le sélecteur permet de changer de station. Les deux cartes partagent le zoom,
-la sélection d’un tracé, la liste par secteur et le filtre « Ouvertes seulement ».
+`?station=isola-2000`. Sur les deux cartes, on peut passer du relief simplifié au plan officiel,
+agrandir le plan et rechercher une piste, une remontée ou un secteur. Les filtres s’appliquent
+à la liste et à la carte. Sélectionner une ligne centre la carte sur son tracé, s’il est disponible.
 
-Le collecteur d’Auron génère aussi une image du jour (`carte-du-jour.png`) et peut envoyer le résumé sur Discord.
-
-> Site personnel et non officiel. Les données viennent du bulletin publié par la station ; seul le bulletin
-> officiel fait foi.
+Site personnel et non officiel. Seuls les bulletins des stations et la signalisation sur place font foi.
 
 ## Fonctionnement
 
-```
-cron ─▶ deploy/collect.sh
-          └─▶ collector/collect.mjs
-                1. ouvre https://hiver.auron.com/bulletin-des-pistes/ dans Chromium (Playwright)
-                2. récupère la page du bulletin (document Calaméo, en SVG)
-                3. lit le texte du SVG (noms, ✓ / x, horaires, date, neige)
-                   + analyse de pixels pour les coches présentes seulement dans l'image de fond
-                   + détection des secteurs fermés (tampon « FERME »)
-                4. écrit site/data/bulletin.json (+ archive du jour)
-                5. génère site/data/carte-du-jour.png      (render-carte.mjs)
-          └─▶ collector/discord.mjs  (si collecte OK et webhook configuré)
-```
+- À [Auron](https://hiver.auron.com/bulletin-des-pistes/), Chromium ouvre le lecteur Calaméo.
+  Le collecteur lit la première page SVG chargée par le navigateur et complète le texte avec les
+  coches et les tampons « FERME » du rendu. Il produit aussi une image du jour et peut envoyer le résumé sur Discord.
+- À [Isola 2000](https://isola2000.com/bulletin-pistes/), le collecteur lit le JPEG original ou la
+  première page du PDF de même mise en page. Tesseract reconnaît la date, la neige, les libellés et les
+  compteurs. Le lecteur vérifie les croix par ligne et les compare au récapitulatif.
 
-**Pourquoi Chromium ?** Calaméo, qui héberge le bulletin, ne sert la page qu'à un vrai navigateur : l'adresse
-du SVG porte un jeton temporaire fabriqué par son lecteur JavaScript. Le collecteur charge donc la page comme un
-visiteur. Chromium ne tourne que quelques dizaines de secondes par jour.
+Chaque station dispose de trois essais de téléchargement par exécution. Le collecteur vérifie la date
+à Paris et la cohérence du bulletin avant de remplacer le JSON par renommage atomique. Un échec ou un
+bulletin d’un autre jour laisse le dernier fichier valide en place. Voir les [contrôles et variantes de format](collector/README.md).
 
-Le site lit `data/bulletin.json` et colore les tracés de `data/traces.json` (polylignes en pixels du plan
-officiel) sur un fond de relief simplifié dérivé du plan.
-
-À Isola 2000, `npm run collect:isola` lit le JPEG original publié dans le bulletin prévisionnel. Tesseract
-lit la date, la hauteur de neige, les libellés des lignes et le récapitulatif. Le collecteur lit les croix
-dans la colonne « Ouvertes » et confronte les résultats aux compteurs imprimés par couleur de piste et par
-type de remontée. Un bulletin complet pour le jour de Paris est publié par remplacement atomique de
-`site/data/isola-2000/bulletin.json`. Un bulletin périmé, une lecture incomplète ou une panne réseau
-laissent le précédent fichier en place. Le site signale sa date si elle est passée. [Bulletin officiel d’Isola 2000](https://isola2000.com/bulletin-pistes/)
+Le site conserve aussi le dernier bulletin valide de chaque station dans le navigateur quand le
+stockage local est disponible. Si le JSON est illisible ou plus ancien, le site réutilise cette copie.
+Un bandeau signale une sauvegarde, une date dépassée ou des données d’exemple. Tant que le bulletin
+du jour manque, un onglet visible le redemande toutes les cinq minutes et au retour de la connexion.
+Une connexion reste nécessaire pour charger le site et les fonds de carte.
 
 ## Structure
 
 | dossier | contenu |
 |---|---|
 | `collector/` | collecte (`collect.mjs`), extraction (`parse.mjs`), image du jour (`render-carte.mjs`), Discord (`discord.mjs`), tests |
-| `site/` | site statique sans build : `index.html`, `app.js`, `labels.js`, `style.css`, éditeur de tracés `editeur.html` |
+| `site/` | site statique sans build : `index.html`, `app.js`, `bulletin.js`, `labels.js`, `style.css`, éditeur de tracés `editeur.html` |
 | `site/data/` | `reference.json` (liste des pistes/remontées), `traces.json`, `libelles*.json`, `bulletin.exemple.json` |
-| `site/data/isola-2000/` | référence d’Isola 2000, tracés OpenStreetMap projetés, exemple du 12 décembre 2026 |
+| `site/data/isola-2000/` | référence d’Isola 2000, tracés sur le plan de la station, exemple du 12 décembre 2026 |
 | `site/tools/fond.py` | génération du fond de relief simplifié à partir du plan |
 | `deploy/` | wrapper cron `collect.sh`, `crontab.example`, `nginx.example.conf` |
 | `shared/` | contrat de données (`CONTRACT.md`), méthode de tracé, exemples de bulletin |
@@ -53,7 +41,7 @@ laissent le précédent fichier en place. Le site signale sa date si elle est pa
 ## Lancer en local
 
 La collecte requiert Node 20+, Chromium pour Auron et Tesseract 5 avec les données `eng` pour Isola 2000.
-Sur Debian ou Ubuntu, ces données sont disponibles avec `tesseract-ocr` et `tesseract-ocr-eng`.
+La lecture des PDF nécessite aussi `pdftoppm`. Sur Debian ou Ubuntu, installer `tesseract-ocr`, `tesseract-ocr-eng` et `poppler-utils`.
 
 ```bash
 cd collector
@@ -62,18 +50,22 @@ npx playwright install chromium        # ou : export AURON_CHROMIUM=/chemin/vers
 npm run collect                         # Auron → ../site/data/
 npm run collect:isola                   # Isola 2000 → ../site/data/isola-2000/
 npm test
+npm run test:interface                  # Chromium, de 320 à 1440 px
 
 cd ../site && python3 -m http.server 8000   # puis http://localhost:8000
 ```
 
 Ouvrir [Auron](http://localhost:8000/) ou [Isola 2000](http://localhost:8000/?station=isola-2000).
-Chaque station dispose d’un bulletin d’exemple signalé à l’écran si le JSON collecté est absent.
+Le site fonctionne avec les exemples fournis avant la première collecte. Pour rejouer les documents
+locaux sans toucher aux données publiées, lancer depuis `collector/` les commandes suivantes.
 
-Pour rejouer Auron hors ligne depuis `collector/`, lancer `node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg`.
-Pour Isola 2000, enregistrer le [JPEG officiel du 12 décembre 2026](https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg) et lancer
-`npm run --silent collect:isola -- --from-image /chemin/12-12-26.jpg`. La commande écrit le JSON d’exemple
-sur la sortie standard. Le résultat attendu est de 18 pistes ouvertes sur 45, 7 remontées sur 18 et 40 à 60 cm de neige.
-`ISOLA_TEST_IMAGE=/chemin/12-12-26.jpg npm test` exécute aussi les tests d’intégration sur ce JPEG.
+```bash
+AURON_OUT_DIR="$(mktemp -d)" node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg
+node collect-isola.mjs --from-image test/fixtures/isola-2026-12-28.jpg
+```
+
+Le second exemple produit un JSON sur la sortie standard avec 31 pistes ouvertes sur 45,
+14 remontées ouvertes sur 18 et 60 à 80 cm de neige.
 
 ## Installation sur un VPS
 
@@ -83,7 +75,7 @@ sudo git clone https://github.com/alexbertho/SlopeTracker.git /opt/siteAuron
 cd /opt/siteAuron/collector
 npm ci
 npx playwright install --with-deps chromium
-sudo apt-get install tesseract-ocr tesseract-ocr-eng  # Debian / Ubuntu
+sudo apt-get install tesseract-ocr tesseract-ocr-eng poppler-utils  # Debian / Ubuntu
 
 # 2. Configuration (fichier hors git, à créer à la main)
 cat > /opt/siteAuron/deploy/collect.env <<'EOF'
@@ -132,10 +124,10 @@ Les alertes de bulletin en retard partent au dernier essai. Les erreurs techniqu
 
 | Code | Auron | Isola 2000 |
 |---|---|---|
-| 0 | Bulletin du jour complet | Bulletin du jour complet |
-| 1 | Erreur technique | Erreur technique ou bulletin illisible. Le dernier JSON est conservé. |
-| 2 | Bulletin daté d’un autre jour. Le JSON est écrit. | Bulletin daté d’un autre jour. Le dernier JSON est conservé. |
-| 3 | État indéterminé. Le JSON est écrit. | |
+| 0 | Bulletin du jour validé | Bulletin du jour validé ou déjà disponible avec `--skip-current` |
+| 1 | Erreur technique | Erreur technique ou bulletin illisible |
+| 2 | Bulletin daté d’un autre jour | Bulletin daté d’un autre jour |
+| 3 | Lecture incomplète ou incohérente | — |
 
 ## Discord
 
@@ -149,19 +141,17 @@ Ouvrir `site/editeur.html` (servi en local), choisir une piste, cliquer pour ajo
 déplacer, puis exporter le JSON et remplacer `site/data/traces.json`. Les coordonnées sont en pixels du plan
 officiel (2048×1448). Pistes encore sans tracé : parc de luge, remontées Colombier et Gaudissart, tapis.
 
-Si la station modifie son bulletin (nouvelle piste, nouveau nom), mettre à jour `site/data/reference.json` :
-une piste inconnue apparaît dans les `avertissements` de `bulletin.json`.
+Pour ajouter une ligne au bulletin d’Auron, synchroniser `shared/reference.json` et
+`site/data/reference.json`. Le collecteur signale les anomalies dans le journal et bloque la
+publication en cas de ligne non identifiée.
 
 À Isola 2000, les identifiants de `site/data/isola-2000/reference.json` relient les lignes du bulletin
-aux voies OSM référencées dans `traces.json`. Les pistes Front de Neige, Accès Chalets Merc. et Piste de
-Compétition figurent dans la liste avec leur état et la mention « pas sur la carte ». Un changement de
-mise en page, d’ordre ou de libellé dans le bulletin peut nécessiter une mise à jour de la référence et
-du lecteur `collector/parse-isola.mjs`.
+aux tracés de `traces.json` dans le même dossier (2048 × 1087). « Accès Chalets Merc. » reste dans la liste
+sans tracé identifié. Un changement de mise en page, d’ordre ou de libellé peut nécessiter une mise à jour
+de la référence et de `collector/parse-isola.mjs`.
 
 ## Crédits
 
-- Données : [bulletin des pistes d'Auron](https://hiver.auron.com/bulletin-des-pistes/), SEM des Cimes du Mercantour.
-- Plan des pistes © Station d'Auron / SEM des Cimes du Mercantour (voir `site/assets/SOURCE.md`) ; le fond de
-  relief simplifié en est dérivé.
-- Tracés d’Isola 2000 © contributeurs OpenStreetMap, sous licence ODbL 1.0. La relation et les identifiants
-  de voies figurent dans `site/data/isola-2000/traces.json`. [Relation OSM](https://www.openstreetmap.org/relation/3545221) · [Attribution](https://www.openstreetmap.org/copyright) · [Licence ODbL](https://opendatacommons.org/licenses/odbl/1-0/)
+Plans et fonds de relief dérivés des plans des stations [d’Auron](https://hiver.auron.com/domaine-skiable/)
+et [d’Isola 2000](https://isola2000.com/domaine-skiable/) © stations / SEM des Cimes du Mercantour.
+Voir les [sources des ressources graphiques et licences](site/assets/SOURCE.md).

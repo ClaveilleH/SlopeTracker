@@ -25,7 +25,7 @@ code=$?
 if [ "$code" -ne 0 ]; then
   case "$code" in
     2) why="bulletin pas à jour" ;;
-    3) why="états inconnus" ;;
+    3) why="bulletin incomplet ou incohérent" ;;
     *) why="erreur technique" ;;
   esac
   msg="Auron collecteur : code $code ($why) le $(date '+%F %H:%M') - voir $LOG"
@@ -38,7 +38,7 @@ if [ "$code" -ne 0 ]; then
   fi
 fi
 
-if [ "$code" -eq 0 ] && [ -n "${AURON_DISCORD_WEBHOOK:-}" ]; then
+if [ "$code" -eq 0 ] && [ "$#" -eq 0 ] && [ -n "${AURON_DISCORD_WEBHOOK:-}" ]; then
   node discord.mjs >>"$LOG" 2>&1
   dcode=$?
   if [ "$dcode" -ne 0 ]; then

@@ -182,11 +182,12 @@
           const cost = c.score + 0.04 * hits;
           if (!best || cost < best.cost) best = { cost, w, cs };
         }
-        if (!best && g === 'piste-ouverte') {
+        if (!best && g === 'piste-ouverte' && (!opts.compact || pr.len > L * 0.8)) {
           // Repli : une piste ouverte a toujours son nom, en texte droit à côté du tracé.
           // Nom beaucoup plus long que le tracé : taille réduite (jusqu'à 70 %) pour qu'il dépasse peu.
           const k = L > 1.3 * pr.len ? Math.max(0.7, 1.3 * pr.len / L) : 1, fr = fs * k, orr = off * k, Lr = L * k;
           const dr = droit(pr, Math.min(Lr, pr.len), Lr, fr, orr, places, trOuv, it.id);
+          if (opts.compact && dr.cost > 1.4) continue;
           places.push(...dr.cs);
           res.push({ id: it.id, group: g, text: it.text, fs: fr, off: orr, couleur: it.couleur, droit: true, x: dr.x, y: dr.y, angle: dr.angle });
           continue;

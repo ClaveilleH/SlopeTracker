@@ -7,7 +7,8 @@
   "scripts": {
     "collect": "node collect.mjs",
     "collect:isola": "node collect-isola.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:interface": "node --test interface.spec.mjs"
   },
   "dependencies": {
     "jpeg-js": "^0.4.4",

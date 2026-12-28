@@ -3,37 +3,49 @@
 ## Auron
 
 Charge https://hiver.auron.com/bulletin-des-pistes/ avec Chromium (Playwright), récupère la page SVG
-Calaméo, la rend en PNG 2262x3200 et en extrait l'état de chaque piste/remontée
+Calaméo directement dans la réponse du lecteur, la rend en PNG 2262 × 3200 et en extrait l’état de chaque piste et remontée
 (texte du SVG, puis analyse de pixels pour les coches absentes du texte et le tampon « FERME »).
+
+Le lecteur tolère les mots joints par Calaméo. Une date ou une hauteur de neige illisible, un
+secteur manquant, une ligne ambiguë ou des compteurs incohérents bloquent la publication.
+Les horaires manquants sont signalés. Quand le récapitulatif indique trois tapis et que la mention
+« Réservés ESF » figure dans le tableau, le collecteur compte seulement les équipements publics.
+La luge et les itinéraires de randonnée restent consultables en dehors du total des pistes.
 
 ## Installation
 
 ```bash
 cd collector
-npm install
-npx playwright install --with-deps chromium   # VPS ; ou : export AURON_CHROMIUM=/chemin/vers/chrome
+npm ci
+npx playwright install --with-deps chromium
+sudo apt-get install tesseract-ocr tesseract-ocr-eng poppler-utils  # Debian / Ubuntu
 ```
 
 ## Lancement
 
 ```bash
 node collect.mjs                       # collecte en ligne
-node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg   # rejeu hors ligne (pas de test de date)
-npm test                               # node --test
+AURON_OUT_DIR="$(mktemp -d)" node collect.mjs --from-svg ../shared/exemple-bulletin-2026-12-12.svg
+npm test
+npm run test:interface                  # Chromium, de 320 à 1440 px
 ```
 
 Variables : `AURON_OUT_DIR` (défaut `../site/data`), `AURON_CHROMIUM` (Chromium à utiliser).
 Écrit `bulletin.json` (atomique) et `archive/AAAA-MM-JJ.{json,png,svg}` dans `AURON_OUT_DIR`.
-Format : voir `../shared/CONTRACT.md`. Les anomalies sont listées dans `avertissements`.
+Le rejeu avec `--from-svg` ignore la date du jour, marque le résultat comme exemple et refuse
+d’écraser un bulletin réel. Voir le [contrat des données](../shared/CONTRACT.md).
 
-## Codes de sortie
+Les deux collecteurs essaient jusqu’à trois fois de récupérer le document (pauses de 1,5 s puis 4 s).
+Le dernier bulletin reste en place si la lecture échoue ou si la date diffère du jour à Paris.
+
+## Codes de sortie d’Auron
 
 | code | sens |
 |------|------|
 | 0 | bulletin du jour, tous les états déterminés |
 | 1 | erreur technique (réseau, Calaméo, Chromium...) |
-| 2 | bulletin pas à jour (date différente d'aujourd'hui) ; JSON écrit quand même |
-| 3 | au moins un état `inconnu` ; JSON écrit quand même |
+| 2 | bulletin d’un autre jour |
+| 3 | bulletin incomplet ou incohérent |
 
 ## Publication Discord
 
@@ -54,12 +66,21 @@ un échec est journalisé et alerté via `AURON_ALERT_CMD` sans changer le code 
 
 ## Isola 2000
 
-`npm run collect:isola` télécharge le JPEG original du bulletin prévisionnel. Tesseract 5 et les données
-`eng` sont nécessaires pour lire la date, la neige, les lignes et les compteurs. Après validation, la
-collecte écrit `../site/data/isola-2000/bulletin.json`. `ISOLA_OUT_DIR` permet de choisir un autre dossier.
-`deploy/tick.sh isola` utilise `--skip-current` pour passer les tentatives restantes après une collecte
-réussie le même jour à Paris. [Bulletin officiel](https://isola2000.com/bulletin-pistes/)
+[Isola 2000](https://isola2000.com/bulletin-pistes/) publie son bulletin sous forme d’image.
+`npm run collect:isola` lit le JPEG en taille originale ou, si un lien PDF est présent, sa première
+page convertie avec `pdftoppm`. La grille attendue reste celle du bulletin de la station.
 
-`npm run --silent collect:isola -- --from-image /chemin/bulletin.jpg` rejoue un JPEG local et affiche
-un JSON marqué comme exemple. Pour tester la lecture réelle avec la suite, renseigner
-`ISOLA_TEST_IMAGE` avec le chemin du [JPEG du 12 décembre 2026](https://isola2000.com/wp-content/uploads/2026/12/12-12-26.jpg).
+Tesseract 5 (`eng`) peut refaire deux lectures avec des contrastes différents. Le lecteur reconnaît
+deux positions du récapitulatif. Sur la grille courte de Pélevos, la remontée TCD4 est absente.
+Son état reste `inconnu` et chaque autre libellé doit être reconnu. Le bulletin du 28 décembre 2026
+reporte un TK dans le total des TCD. Seul cet écart précis à total constant est admis sur la grille courte,
+avec un avertissement. Une autre incohérence bloque la publication.
+
+Le code 0 signale un succès, le code 1 une erreur de téléchargement ou de lecture et le code 2
+un bulletin d’un autre jour. Le dossier de sortie par défaut est `../site/data/isola-2000/` et
+`ISOLA_OUT_DIR` permet de le modifier. `deploy/tick.sh isola` utilise `--skip-current` pour ignorer
+les tentatives restantes après une collecte réussie le même jour à Paris.
+
+`node collect-isola.mjs --from-image chemin/vers/bulletin.pdf` lit un PDF ou un JPEG local et affiche
+un JSON d’exemple sans publier. `npm test` rejoue le [JPEG du 28 décembre 2026](https://isola2000.com/wp-content/uploads/2026/12/28-12-26-page-0001.jpg)
+inclus dans les tests. La variable `ISOLA_TEST_IMAGE` permet aussi de rejouer une copie locale du JPEG du 12 décembre 2026.
