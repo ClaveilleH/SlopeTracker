@@ -6,10 +6,13 @@ const calendrier = new Intl.DateTimeFormat('sv-SE', {
 });
 export const jourParis = (date = new Date()) => calendrier.format(date);
 
+export const lendemain = (jour) => new Date(Date.parse(jour) + 86400000).toISOString().slice(0, 10);
+
 export function bulletinDuJour(fichier, jour) {
   try {
     const b = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    return b.date_bulletin === jour && b.exemple === false;
+    return b.date_bulletin === jour && b.exemple === false && !!b.recupere_le &&
+      jourParis(new Date(b.recupere_le)) === jour;
   } catch {
     return false;
   }

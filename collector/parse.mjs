@@ -3,9 +3,12 @@
 // 2) analyse de pixels du rendu PNG pour les coches absentes du texte et le tampon « FERME »
 import { PNG } from 'pngjs';
 import { lireDate } from './bulletin.mjs';
+import { parseTarifs } from './tarifs.mjs';
 
 const PITCH = 21.9;           // pas des lignes du tableau (coordonnées SVG)
 const FIRST_ROW_DY = 43.6;    // ligne 1 d'un secteur = y de l'en-tête « Ouverte » + 43,6
+export const RISQUES = { 1: 'faible', 2: 'limité', 3: 'marqué', 4: 'fort', 5: 'très fort' };
+
 // Colonnes (x SVG) des cellules « Ouverte » / « Fermée »
 const COLS = {
   piste: { open: [236, 268], closed: [297, 330], nameX: [30, 72] },
@@ -21,11 +24,21 @@ const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x([0-9a-f]+);/gi, (_,
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
 
+// Depuis le 18/12/2026, Calaméo retire les espaces du texte et les remplace par un décalage
+// horizontal par caractère (attribut dx, ~3,6 unités pour une espace) : on les rétablit.
+const SPACE_DX = 1.5;
+function withSpaces(t, attrs) {
+  const dx = attrs.match(/\sdx="([^"]*)"/);
+  if (!dx) return t;
+  const offsets = dx[1].trim().split(/[\s,]+/).map(Number);
+  return Array.from(t).map((c, i) => (i > 0 && offsets[i] > SPACE_DX && c !== ' ' ? ' ' + c : c)).join('').trim();
+}
+
 export function readTexts(svg) {
   const items = [];
   for (const [, attrs, body] of svg.matchAll(/<text([^>]*)>([\s\S]*?)<\/text>/g)) {
     const m = attrs.match(/matrix\(\s*\S+\s+\S+\s+\S+\s+\S+\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\)/);
-    const t = decode(body);
+    const t = withSpaces(decode(body), attrs);
     if (m && t) items.push({ x: +m[1], y: +m[2], t });
   }
   return items;
@@ -103,6 +116,11 @@ export function parseBulletin(svg, pngBuffer, reference) {
   const neige = sn ? { min_cm: +sn[1], max_cm: +sn[2] } : null;
   if (!neige || neige.min_cm > neige.max_cm) warnings.push('Hauteur de neige introuvable ou incohérente');
 
+  // risque d'avalanche (échelle européenne 1 à 5), encadré « Risque N » ; jamais bloquant
+  const ra = items.map((i) => i.t.match(/^Risque\s*:?\s*([1-5])\b/i)).find(Boolean);
+  const avalanche = ra ? { niveau: +ra[1], libelle: RISQUES[+ra[1]] } : null;
+  if (!avalanche) notes.push('Risque d\'avalanche introuvable');
+
   // --- secteurs : titres et en-têtes de colonnes
   const titles = {};
   for (const s of reference.secteurs) {
@@ -139,9 +157,16 @@ export function parseBulletin(svg, pngBuffer, reference) {
   for (const s of reference.secteurs) {
     const r = range(s);
     if (!r) { secteurs[s] = 'ouvert'; continue; }
-    const area = (STAMP_GUTTER[1] - STAMP_GUTTER[0]) * (r[1] - r[0]) * scale * scale;
-    const black = count(STAMP_GUTTER[0], STAMP_GUTTER[1], r[0], r[1], isBlack);
-    secteurs[s] = black / area > STAMP_DENSITY ? 'ferme' : 'ouvert';
+    // colonne par colonne : une colonne noire sur plus de la moitié de la hauteur est un trait vertical
+    // (bordures de la bande « PISTES FORFAIT DECOUVERTE » ajoutée le 18/12/2026), pas le tampon
+    const h = (r[1] - r[0]) * scale;
+    let black = 0, cols = 0;
+    for (let x = STAMP_GUTTER[0]; x < STAMP_GUTTER[1]; x += 1 / scale) {
+      const n = count(x, x + 1 / scale, r[0], r[1], isBlack);
+      cols++;
+      if (n < h / 2) black += n;
+    }
+    secteurs[s] = black / (cols * h) > STAMP_DENSITY ? 'ferme' : 'ouvert';
   }
 
   // --- état d'une ligne : texte, puis pixels
@@ -247,5 +272,7 @@ export function parseBulletin(svg, pngBuffer, reference) {
     pistes_ouvertes: Object.values(pc).reduce((a, b) => a + b, 0),
     remontees_ouvertes: Object.values(lc).reduce((a, b) => a + b, 0),
   };
-  return { date_bulletin, libelle_date, neige, secteurs, pistes, remontees, resume, valide: warnings.length === 0, avertissements: [...warnings, ...notes] };
+  const { tarifs, avertissements } = parseTarifs(items, png, scale);
+  return { date_bulletin, libelle_date, neige, avalanche, secteurs, pistes, remontees, resume, tarifs,
+    valide: warnings.length === 0, avertissements: [...warnings, ...notes, ...avertissements] };
 }

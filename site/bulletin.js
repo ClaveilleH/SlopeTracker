@@ -14,7 +14,7 @@
     }));
   }
 
-  async function charger({ station, ref, jour, lire, stockage, demo = false }) {
+  async function charger({ station, ref, jour, lire, stockage, demo = false, lendemain }) {
     if (demo) {
       const exemple = await lire("bulletin.exemple.json").catch(() => null);
       return { b: complet(exemple, ref) ? exemple : null, exemple: true };
@@ -24,15 +24,25 @@
     let cache;
     try { cache = JSON.parse(stockage().getItem(cle)); } catch { /* Stockage privé ou illisible. */ }
     if (!valide(cache)) cache = null;
-    const b = await lire("bulletin.json").catch(() => null);
+    let b = await lire("bulletin.json").catch(() => null);
+    // Garder les prévisions à part. À minuit elles peuvent servir jusqu'à la
+    // collecte du matin, sans remplacer un bulletin du jour plus récent.
+    const options = {};
+    if (lendemain || !valide(b) || b.date_bulletin !== jour) {
+      const suite = await lire("bulletin-demain.json").catch(() => null);
+      if (complet(suite, ref) && suite.exemple === false) {
+        if (suite.date_bulletin === lendemain) options.demain = suite;
+        if (suite.date_bulletin === jour && (!valide(b) || b.date_bulletin < jour)) b = suite;
+      }
+    }
     const cachePlusRecent = cache && b && (cache.date_bulletin > b.date_bulletin ||
       (cache.date_bulletin === b.date_bulletin && Date.parse(cache.recupere_le) > Date.parse(b.recupere_le)));
     if (valide(b) && !cachePlusRecent) {
       try { stockage().setItem(cle, JSON.stringify(b)); } catch { /* Facultatif. */ }
-      return { b };
+      return { b, ...options };
     }
-    if (cache) return { b: cache, sauvegarde: true };
-    return { b: null };
+    if (cache) return { b: cache, sauvegarde: true, ...options };
+    return { b: null, ...options };
   }
 
   root.chargerBulletin = charger;

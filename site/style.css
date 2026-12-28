@@ -83,6 +83,43 @@ h1 { margin: 0 0 4px; font-weight: 800; font-size: 2rem; line-height: 1.15; lett
 }
 .alerte a { margin-left: auto; color: inherit; font-weight: 800 }
 
+.details-jour, .actions-jour, .par-couleur, .par-couleur li {
+  display: flex; align-items: center; flex-wrap: wrap;
+}
+.details-jour {
+  margin: -10px 0 14px; gap: 8px 24px; font-size: .84rem; color: var(--doux); font-weight: 600;
+}
+.details-jour b { color: var(--texte); font-weight: 800 }
+.par-couleur { margin: 0; padding: 0; gap: 14px; list-style: none }
+.par-couleur .dot { width: 10px; height: 10px; margin-right: 5px }
+.par-couleur span { margin-left: .25em }
+.actions-jour { margin-left: auto; gap: 8px }
+.actions-jour button {
+  min-height: 44px; padding: 0 14px; border: 1px solid #cdd9e7; border-radius: 10px;
+  font-weight: 750; color: var(--accent); background: white;
+}
+.actions-jour button:enabled:hover { background: #e8f3ff }
+#maj-etat { font-size: .84rem; color: var(--doux); margin: 0 0 14px }
+.ava { display: inline-block; width: .9em; height: .9em; border-radius: 3px; margin-right: .4em; border: 1px solid #102c4a40 }
+.ava-1{background:#ccff66}.ava-2{background:#ffff00}.ava-3{background:#ff9900}.ava-4{background:#ff0000}
+.ava-5{background:repeating-conic-gradient(#e00000 0 25%,#000 0 50%) 0 0/50% 50%}
+@media (max-width: 1150px) {
+  .par-couleur span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .details-jour { gap: 6px 16px }
+}
+@media (max-width: 900px) {
+  .details-jour { margin-top: 0; gap: 6px 12px; font-size: .78rem }
+  .actions-jour button { padding: 0 10px }
+}
+@media (max-width: 700px) {
+  .par-couleur { flex: 1 1 100%; justify-content: space-around; gap: 4px }
+  .details-jour { margin-bottom: 10px; font-size: .75rem; justify-content: space-between }
+}
+@media (max-width: 450px) {
+  .actions-jour { flex: 1 1 100% }
+  .actions-jour button { flex: 1 }
+}
+
 /* Les filtres restent visibles pendant le défilement de la liste. */
 .domaine { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 28vw, 434px); gap: 20px }
 .carte-wrap, .liste-wrap {
@@ -136,9 +173,6 @@ body:has(#plein[open]) { overflow: hidden }
 .autre { background: var(--autre) }
 .dot.rm { border-radius: 3px }
 .trait { width: 24px; height: 0; border-top: 2px solid #8191a1 }
-.trait.rm { position: relative; border-color: var(--noire) }
-.trait.rm::before, .trait.rm::after { content: ""; position: absolute; top: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--noire) }
-.trait.rm::after { right: 0 }
 .trait.inconnu { border-top: 2px dashed #647180 }
 .aide { gap: 1rem; justify-content: space-between; color: var(--doux); padding: 12px 18px; border-top: 1px solid var(--ligne); font-size: .8rem }
 
@@ -305,11 +339,26 @@ body:has(#plein[open]) { overflow: hidden }
 .trace.rouge { stroke: var(--rouge) }
 .trace.noire { stroke: var(--noire) }
 .trace.autre { stroke: var(--autre) }
-.trace.rm { stroke: var(--noire); stroke-width: calc(var(--u) * 3px) }
-.pylones {
-  fill: none; stroke: var(--noire); stroke-width: calc(var(--u) * 8px);
-  stroke-linecap: round; stroke-dasharray: 0 calc(var(--u) * 22px);
-}
+/* remontées : câble noir + motif selon le type (marques) ; fermées : même motif, gris discret */
+.trace.rm{stroke:#10161d;stroke-width:calc(var(--u) * 3px)}
+.trace.rm.f-cabine{stroke-width:calc(var(--u) * 4px)}
+.trace.rm.f-teleski{stroke-width:calc(var(--u) * 2.5px)}
+.trace.rm.f-tapis{stroke-width:calc(var(--u) * 3.5px);stroke-dasharray:calc(var(--u) * .1px) calc(var(--u) * 6px)}
+.marques{fill:none;stroke:#10161d;stroke-linecap:butt}
+.marques.f-siege{stroke-width:calc(var(--u) * 8px);stroke-linecap:round;stroke-dasharray:0 calc(var(--u) * 22px)}
+.marques.f-cabine{stroke-width:calc(var(--u) * 10px);stroke-dasharray:calc(var(--u) * 8px) calc(var(--u) * 24px)}
+.marques.f-teleski{stroke-width:calc(var(--u) * 12px);stroke-dasharray:calc(var(--u) * 2.5px) calc(var(--u) * 15px)}
+.marques.f-tapis,.marques.f-autre{display:none}
+.trace.rm.ferme,.trace.rm.inconnu{stroke:#6b7682;stroke-width:calc(var(--u) * 1.8px);opacity:.55}
+.trace.rm.f-tapis.ferme,.trace.rm.f-tapis.inconnu{stroke-width:calc(var(--u) * 2.5px)}
+.marques.ferme,.marques.inconnu{stroke:#6b7682;opacity:.55}
+.marques.f-siege.ferme,.marques.f-siege.inconnu{stroke-width:calc(var(--u) * 5px)}
+.marques.f-cabine.ferme,.marques.f-cabine.inconnu{stroke-width:calc(var(--u) * 6px);stroke-dasharray:calc(var(--u) * 5px) calc(var(--u) * 24px)}
+.marques.f-teleski.ferme,.marques.f-teleski.inconnu{stroke-width:calc(var(--u) * 8px);stroke-dasharray:calc(var(--u) * 1.8px) calc(var(--u) * 15px)}
+.halo.rm.ferme,.halo.rm.inconnu{stroke-opacity:0}
+/* légende : mêmes motifs, en blanc sur l'en-tête */
+.ico-rm{width:2.1rem;height:.8rem;overflow:visible;--u:.42}
+.legende .ico-rm .marques.f-siege { stroke-dasharray: 0 calc(var(--u) * 26px) }
 .trace.ferme, .trace.inconnu { stroke: #5d6874; stroke-width: calc(var(--u) * 2px); opacity: .5 }
 .trace.inconnu { stroke-dasharray: calc(var(--u) * 3px) calc(var(--u) * 5px) }
 .halo.ferme, .halo.inconnu { stroke-opacity: 0 }
@@ -343,6 +392,25 @@ body:has(#plein[open]) { overflow: hidden }
 .loin .trace.rm:not(.ferme,.inconnu) { stroke-width: calc(var(--u) * 2px) }
 .loin .halo.rm:not(.ferme,.inconnu) { stroke-width: calc(var(--u) * 4px) }
 .loin .trace.ferme { stroke-width: calc(var(--u) * 1.4px) }
-.loin .pylones { stroke-width: calc(var(--u) * 5px); stroke-dasharray: 0 calc(var(--u) * 16px) }
+.loin .marques.f-siege { stroke-width: calc(var(--u) * 5px) }
+.loin .marques.f-cabine { stroke-width: calc(var(--u) * 6px) }
+.loin .marques.f-teleski { stroke-width: calc(var(--u) * 8px) }
 #svg .sel .halo { stroke: #ffd13b; stroke-opacity: 1; stroke-width: calc(var(--u) * 13px) }
 #svg .sel .trace { opacity: 1 }
+
+/* écran « hors saison » : remplace la carte et la liste */
+.hors-saison{max-width:560px;margin:0 auto;padding:1.2rem .6rem 0}
+.hors-saison[hidden]{display:none}
+.hs-carte{background:white;border:1px solid var(--ligne);border-radius:14px;overflow:hidden;text-align:center;box-shadow:0 2px 12px rgba(11,79,138,.08)}
+.hs-montagnes{display:block;width:100%;height:auto;background:linear-gradient(#dcebfa,#f3f8fd)}
+.hs-corps{padding:1.2rem 1.2rem 1.6rem}
+.hs-corps h2{margin:0 0 .5rem;font-size:1.4rem;line-height:1.25}
+.hs-texte{margin:0 0 .5rem;font-size:1.05rem;color:var(--doux)}
+.hs-dernier{margin:0 0 1.1rem;font-size:.9rem;color:var(--doux)}
+.hs-dernier[hidden]{display:none}
+.hs-liens{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;justify-content:center;align-items:center;margin:1.1rem 0 0}
+.hs-bouton{display:inline-flex;align-items:center;min-height:44px;padding:0 1.1rem;border-radius:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.hs-bouton:hover{background:#093f6f}
+.hs-lien{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+body.hs-actif main,body.hs-actif .legende,body.hs-actif .compteurs,body.hs-actif .alerte{display:none}
+@media (min-width:900px){.hors-saison{padding-top:2.5rem}.hs-corps h2{font-size:1.6rem}}

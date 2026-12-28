@@ -53,6 +53,8 @@ par défaut uniquement dans l’aperçu local.
 | 1 | erreur technique (réseau, Calaméo, Chromium...) |
 | 2 | bulletin d’un autre jour |
 | 3 | bulletin incomplet ou incohérent |
+| 4 | date illisible |
+| 5 | prévisions du lendemain enregistrées séparément dans `bulletin-demain.json`, sans alerte ni envoi Discord |
 
 ## Publication Discord
 
@@ -74,22 +76,22 @@ un échec est journalisé et alerté via `AURON_ALERT_CMD` sans changer le code 
 ## Isola 2000
 
 [Isola 2000](https://isola2000.com/bulletin-pistes/) publie son bulletin sous forme d’image.
-`npm run collect:isola` lit le JPEG en taille originale ou, si un lien PDF est présent, sa première
+`npm run collect:isola` lit le JPEG ou le PNG en taille originale ou, si un lien PDF est présent, sa première
 page convertie avec `pdftoppm`. La grille attendue reste celle du bulletin de la station.
 Si le bulletin est déjà daté du lendemain, le collecteur recherche le fichier du jour dans
 les publications datées de la station. Il vérifie la date par OCR avant de l’utiliser.
 
 Tesseract 5 (`eng`) peut refaire deux lectures avec des contrastes différents. Le lecteur reconnaît
 deux positions du récapitulatif. Sur la grille courte de Pélevos, la remontée TCD4 est absente.
-Son état reste `inconnu` et chaque autre libellé doit être reconnu. Le bulletin du 28 décembre 2026
-reporte un TK dans le total des TCD. Seul cet écart précis à total constant est admis sur la grille courte,
-avec un avertissement. Une autre incohérence bloque la publication.
+Le lecteur peut déduire une ligne absente quand les sous-totaux concordent. Les 20 et 28 décembre
+2026, la station compte un TK sous TCD. Le total est préservé mais l’état du TCD4 reste
+`inconnu` et un avertissement est enregistré. Une autre incohérence bloque la publication.
 
 Le code 0 signale un succès, le code 1 une erreur de téléchargement ou de lecture et le code 2
-un bulletin d’un autre jour. Le dossier de sortie par défaut est `../site/data/isola-2000/` et
+un bulletin périmé. Le code 5 indique que les prévisions du lendemain sont enregistrées à part. Le dossier de sortie par défaut est `../site/data/isola-2000/` et
 `ISOLA_OUT_DIR` permet de le modifier. `deploy/tick.sh isola` utilise `--skip-current` pour ignorer
 les tentatives restantes après une collecte réussie le même jour à Paris.
 
-`node collect-isola.mjs --from-image chemin/vers/bulletin.pdf` lit un PDF ou un JPEG local et affiche
+`node collect-isola.mjs --from-image chemin/vers/bulletin.pdf` lit un PDF, un PNG ou un JPEG local et affiche
 un JSON d’exemple sans publier. `npm test` rejoue le [JPEG du 28 décembre 2026](https://isola2000.com/wp-content/uploads/2026/12/28-12-26-page-0001.jpg)
 inclus dans les tests. La variable `ISOLA_TEST_IMAGE` permet aussi de rejouer une copie locale du JPEG du 12 décembre 2026.

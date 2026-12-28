@@ -27,12 +27,14 @@ magick esf-000.jpg -resize 2056x -quality 83 -define webp:method=6 fond-auron.we
 
 - [Domaine skiable et plan publié par la station](https://isola2000.com/domaine-skiable/) © Isola 2000 / SEM des Cimes du Mercantour.
 - [Plan PDF 2023–2024, v10](https://isola2000.com/wp-content/uploads/2023/10/isola-2000-v10-2023-2024-hd.pdf).
-  La première page, rendue en 2048 × 1087 avec `pdftoppm`, donne `plan-isola.jpg`.
+  La première page rendue en 2048 × 1087 avec `pdftoppm` sert de repère pour le relief.
 - `fond-isola.webp` provient de l’image de relief intégrée au même PDF, extraite avec `pdfimages`
   et réduite à 2048 px de large. Le cadrage est aligné sur le bas du plan.
-- Les tracés et libellés de `data/isola-2000/` sont repérés sur cette édition en pixels du plan.
+- Les fichiers `traces-relief.json` et `libelles.json` de `data/isola-2000/` sont repérés sur cette édition en pixels du plan.
   Les interruptions de tracé sous les légendes sont interpolées. Les correspondances avec
-  les noms du bulletin actuel sont approximatives. Le tracé « Accès Chalets Merc. » reste à identifier.
+  les noms du bulletin actuel sont approximatives. Le tracé « Accès Chalets Merc. » figure uniquement sur le plan officiel.
+- La vue officielle utilise [le plan fourni par Hugo](isola/SOURCE.md) et les tracés de
+  `data/isola-2000/traces.json` aux coordonnées de ce plan (2560 × 1358).
 
 ## Interface
 

@@ -31,8 +31,10 @@ test('Auron : espaces Calaméo absents, minuit à Paris, refus sans écraser les
   assert.equal(b.neige.max_cm, 50);
   assert.throws(() => publierAuron({ ...options, exemple: true }), /bulletin réel/);
   assert.equal(publierAuron({ ...options, maintenant: new Date('2026-12-12T23:05Z') }), 2);
-  assert.equal(publierAuron({ ...options, svg: svg.replace('Samedi', 'XXX') }), 3);
+  assert.equal(publierAuron({ ...options, svg: svg.replace('Samedi', 'XXX') }), 4);
   assert.equal(publierAuron({ ...options, svg: svg.replace('>9</text>', '>10</text>') }), 3);
+  assert.equal(publierAuron({ ...options, maintenant: new Date('2026-12-11T19:00Z') }), 5);
+  assert.equal(JSON.parse(lire('bulletin-demain.json')).date_bulletin, '2026-12-12');
   assert.equal(lire('bulletin.json'), original);
   assert.equal(lire('archive/2026-12-12.json'), original);
   assert.equal(lire('archive/2026-12-12.svg'), compact);

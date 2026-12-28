@@ -10,6 +10,19 @@
   const nomStation = isola ? "Isola 2000" : "Auron";
   const donnees = isola ? "data/isola-2000/" : "data/";
   const COULEURS = { verte: "Verte", bleue: "Bleue", rouge: "Rouge", noire: "Noire", autre: "Hors piste / autre" };
+  // familles de remontées, dessinées différemment sur la carte (voir .marques dans style.css)
+  const famille = (type) => {
+    const t = String(type || "").toUpperCase();
+    if (t === "TPH" || t.startsWith("TC")) return "cabine";
+    if (t.startsWith("TS")) return "siege";
+    if (t.startsWith("TK")) return "teleski";
+    if (t.startsWith("TAPIS")) return "tapis";
+    return "autre";
+  };
+  const NOM_TYPE = (type) => {
+    const t = String(type || "").toUpperCase();
+    return t === "TPH" ? "Téléphérique" : { cabine: "Télécabine", siege: "Télésiège", teleski: "Téléski", tapis: "Tapis", autre: "Remontée" }[famille(t)];
+  };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
   const S = { libelles: [], nomsPistes: {}, cleLib: "", recherche: "", type: "tout", planOfficiel: false, ref: null, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
@@ -21,9 +34,66 @@
     return r.json();
   };
 
+  function heureParis() {
+    const h = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "numeric", hourCycle: "h23" }).formatToParts(new Date()).find((p) => p.type === "hour");
+    return Number(h && h.value);
+  }
+  const lendemain = (jour) => new Date(Date.parse(jour) + 86400000).toISOString().slice(0, 10); // "AAAA-MM-JJ"
+  // les stations publient le bulletin du lendemain en fin d'après-midi : normal à partir de 17h
+  const HEURE_BULLETIN_LENDEMAIN = 17;
   function aujourdhuiParis() {
     return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   }
+  // ---------- hors saison ----------
+  const SITES = { auron: "https://hiver.auron.com/", "isola-2000": "https://isola2000.com/" };
+  const SEUIL_BULLETIN_JOURS = 5;
+  const joursEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000); // dates "AAAA-MM-JJ"
+
+  /** Config de saison.json : tout ce qui est invalide retombe sur « auto ». */
+  function lireSaison(cfg) {
+    const ok = cfg && typeof cfg === "object" && ["auto", "ouverte", "fermee"].includes(cfg.etat);
+    return { etat: ok ? cfg.etat : "auto", message: ok && typeof cfg.message === "string" ? cfg.message.trim() : "" };
+  }
+
+  /**
+   * Faut-il afficher l'écran « hors saison » ?
+   * - etat "fermee" : toujours ; etat "ouverte" : jamais ;
+   * - etat "auto" : de mai à novembre inclus ET bulletin réel absent ou vieux de plus de 5 jours.
+   * (En hiver, un bulletin périmé garde l'avertissement « Bulletin périmé ».)
+   * @param etat "auto" | "ouverte" | "fermee"
+   * @param jour  date du jour à Paris, "AAAA-MM-JJ"
+   * @param dateBulletin date du bulletin réel "AAAA-MM-JJ", ou null s'il n'y en a pas
+   */
+  function horsSaison(etat, jour, dateBulletin) {
+    if (etat === "fermee") return true;
+    if (etat === "ouverte") return false;
+    const mois = Number(jour.slice(5, 7));
+    const horsMois = mois >= 5 && mois <= 11;
+    const perime = !dateBulletin || joursEntre(dateBulletin, jour) > SEUIL_BULLETIN_JOURS;
+    return horsMois && perime;
+  }
+  window.__horsSaison = horsSaison;
+
+  function ecranHorsSaison(saison, bulletinReel) {
+    document.body.classList.add("hs-actif");
+    $("date-bulletin").textContent = "Saison terminée";
+    $("alerte").hidden = true;
+    ["c-pistes", "c-rm", "c-neige"].forEach((id) => { $(id).textContent = "–"; });
+    $("forfait").hidden = true;
+    $("avalanche").hidden = true;
+    $("par-couleur").hidden = true;
+    $("hs-titre").textContent = "La saison est terminée à " + nomStation;
+    $("hs-texte").textContent = saison.message || "À la saison prochaine !";
+    const d = bulletinReel && bulletinReel.date_bulletin;
+    $("hs-dernier").hidden = !d;
+    if (d) $("hs-dernier").textContent = "Dernier bulletin : " + fmtDate(d);
+    $("hs-officiel").href = SITES[station];
+    $("hs-officiel").textContent = "Site officiel d'" + nomStation;
+    $("hs-autre").href = isola ? "./" : "?station=isola-2000";
+    $("hs-autre").textContent = "Voir " + (isola ? "Auron" : "Isola 2000");
+    $("hors-saison").hidden = false;
+  }
+
   const fmtDate = (iso) => {
     const [y, m, d] = iso.split("-").map(Number);
     return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
@@ -32,7 +102,13 @@
   // ---------- données ----------
   function construire(ref, tr, b) {
     const segments = {};
-    for (const t of (tr.traces || tr)) segments[t.id] = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
+    // Les deux éditions du plan d'Isola ont leurs propres repères.
+    const sx = W / tr.width, sy = H / tr.height;
+    for (const t of tr.traces || tr) {
+      const lignes = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
+      segments[t.id] = sx === 1 && sy === 1 ? lignes :
+        lignes.map((ligne) => ligne.map(([x, y]) => [x * sx, y * sy]));
+    }
     S.items = [];
     const etat = (kind, id) => {
       const e = b && b[kind] && b[kind][id];
@@ -52,10 +128,10 @@
   const visible = (it) => (!S.ouvertesSeulement || it.etat === "ouverte") &&
     (S.type === "tout" || S.type === it.kind) && it.recherche.some((s) => s.includes(S.recherche));
 
-  function entete({ b, exemple, sauvegarde }) {
+  function entete({ b, exemple, sauvegarde, prevision }) {
     const jour = aujourdhuiParis();
-    $("date-bulletin").textContent = b ? fmtDate(b.date_bulletin) : "Bulletin indisponible";
-    const ancien = b && b.date_bulletin !== jour;
+    $("date-bulletin").textContent = b ? (prevision ? "Demain, " : "") + fmtDate(b.date_bulletin) : "Bulletin indisponible";
+    const ancien = b && !prevision && b.date_bulletin !== jour;
     let message = "";
     if (!b) message = "Ouvertures non confirmées. La carte se mettra à jour dès réception du bulletin.";
     else if (exemple) message = "Mode démo. Les ouvertures affichées sont un exemple.";
@@ -70,7 +146,7 @@
     const source = (url) => { $("source").href = $("officiel").href = url; };
     source($("verifier").href);
     if (isola && b && !exemple && !ancien &&
-        /^https:\/\/isola2000\.com\/wp-content\/uploads\/.+\.(?:jpe?g|pdf)(?:[?#].*)?$/i.test(b.source?.image)) {
+        /^https:\/\/isola2000\.com\/wp-content\/uploads\/.+\.(?:jpe?g|png|pdf)(?:[?#].*)?$/i.test(b.source?.image)) {
       source(b.source.image);
     }
     if (!isola && b && !exemple && !ancien && !sauvegarde) {
@@ -94,6 +170,59 @@
     }
     const n = b?.neige;
     $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
+    afficherForfait(b?.tarifs);
+    afficherAvalanche(b?.avalanche);
+    afficherParCouleur(b ? S.items.filter((i) => i.kind === "piste") : null);
+  }
+
+  // Pistes ouvertes par couleur : « 16/17 bleues »…
+  function afficherParCouleur(pistes) {
+    const ul = $("par-couleur");
+    ul.innerHTML = "";
+    ul.hidden = !pistes;
+    if (!pistes) return;
+    [["verte", "vertes"], ["bleue", "bleues"], ["rouge", "rouges"], ["noire", "noires"]].forEach(([c, nom]) => {
+      const de = pistes.filter((i) => i.couleur === c);
+      if (!de.length) return;
+      const li = document.createElement("li");
+      const i = document.createElement("i"); i.className = "dot " + c;
+      const b = document.createElement("b"); b.textContent = de.filter((x) => x.etat === "ouverte").length;
+      li.title = nom;
+      const couleur = document.createElement("span");
+      couleur.textContent = " " + nom;
+      li.append(i, b, "/" + de.length, couleur);
+      ul.appendChild(li);
+    });
+  }
+
+  // Risque d'avalanche (échelle européenne 1 à 5)
+  function afficherAvalanche(a) {
+    const ok = !!(a && a.niveau >= 1 && a.niveau <= 5);
+    $("avalanche").hidden = !ok;
+    if (!ok) return;
+    $("c-avalanche").textContent = a.niveau + "/5";
+    $("ava-pastille").className = "ava ava-" + a.niveau;
+    $("ava-libelle").textContent = "avalanche" + (a.libelle ? " · " + a.libelle : "");
+    $("avalanche").title = "Risque d’avalanche " + a.niveau + " sur 5" + (a.libelle ? " (" + a.libelle + ")" : "") + " d’après le bulletin de la station";
+  }
+
+  // Prix du forfait : tarif journée adulte (1re colonne du bulletin), grille complète en infobulle.
+  const prix = (v) => (typeof v === "number" ? v.toFixed(2).replace(".", ",").replace(",00", "") + " €" : v == null ? "?" : String(v).toLowerCase());
+  function afficherForfait(t) {
+    const j = t && t.journee && t.journee.normal;
+    $("forfait").hidden = !(j && j.adulte != null);
+    if ($("forfait").hidden) return;
+    $("c-forfait").textContent = prix(j.adulte);
+    const lignes = [];
+    [["journee", "Journée"], ["demi_journee", "Demi-journée"]].forEach(([k, nom]) => {
+      const s = t[k];
+      if (!s) return;
+      ["normal", "decouverte"].forEach((c) => {
+        const g = s[c];
+        if (g) lignes.push(nom + " " + (g.libelle || c).toLowerCase() + " : adulte " + prix(g.adulte) + ", ados " + prix(g.ados) + ", enfant " + prix(g.enfant));
+      });
+    });
+    $("forfait").title = lignes.join("\n");
   }
 
   // ---------- SVG ----------
@@ -112,13 +241,13 @@
     for (const it of S.items.slice().sort(ordre)) {
       if (!it.segments.length || !visible(it)) continue;
       const d = it.segments.map(chemin).join(" ");
-      const cls = it.kind === "rm" ? "rm" : "piste";
+      const cls = it.kind === "rm" ? "rm f-" + famille(it.type) : "piste";
       const etat = it.etat === "ouverte" ? "" : it.etat === "fermee" ? "ferme" : "inconnu";
       const g = mk("g");
       const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
       const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
       g.append(halo, tr);
-      if (it.kind === "rm" && it.etat === "ouverte") g.append(mk("path", { d, class: "pylones" }));
+      if (it.kind === "rm") g.append(mk("path", { d, class: ["marques", "f-" + famille(it.type), etat].join(" ") }));
       g.dataset.id = it.id;
       (it.etat !== "ouverte" ? gF : it.kind === "rm" ? gR : gP).append(g);
     }
@@ -141,12 +270,14 @@
     S.cleLib = cle;
     const u = 1 / palier, loin = sc < 0.32, px = loin ? 10.5 : 11.5;
     const items = [];
+    const tailleRM = { cabine: 5, siege: 4, teleski: 6, tapis: 2, autre: 2 };
     for (const it of S.items) {
       if (!it.segments.length || !visible(it)) continue;
       const ouv = it.etat === "ouverte", rm = it.kind === "rm";
       const nom = sc >= 0.23 && (ouv || sc >= 0.8) && (!rm || sc >= 0.5 || S.type === "rm");
       // Demi-épaisseurs à l'écran, pylônes et surlignage compris (style.css).
-      const rayon = it.id === S.sel ? 6.5 : !ouv ? 1 : rm ? (loin ? 2.5 : 4) : (loin ? 1.75 : 3);
+      const rayonRM = rm && tailleRM[famille(it.type)] * (loin || !ouv ? 0.67 : 1);
+      const rayon = it.id === S.sel ? 6.5 : rayonRM || (!ouv ? 1 : loin ? 1.75 : 3);
       items.push({ id: it.id, group: (rm ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"),
         segments: it.segments, rayon: rayon * u, text: nom ? it.libelle : null, couleur: rm ? "rm" : it.couleur });
     }
@@ -166,13 +297,14 @@
   function infoHTML(it) {
     const t = document.createElement("div");
     const l1 = document.createElement("div"); l1.className = "ligne";
-    const nom = document.createElement("strong"); nom.textContent = (it.kind === "rm" ? "Remontée " : "") + it.libelle;
+    const nom = document.createElement("strong"); nom.textContent = it.libelle;
     const bd = document.createElement("span"); bd.className = "badge " + it.etat; bd.textContent = ETATS[it.etat];
     l1.append(nom, bd);
     const l2 = document.createElement("div"); l2.className = "sous";
     const parts = [];
     if (it.kind === "piste") parts.push("Piste " + COULEURS[it.couleur].toLowerCase());
     if (it.kind === "autre") parts.push("Activité");
+    if (it.kind === "rm") parts.push(NOM_TYPE(it.type));
     parts.push("secteur " + it.secteur);
     if (it.kind === "rm" && it.horaires) parts.push("horaires " + it.horaires);
     if (it.etat === "inconnu" && S.bulletin) parts.push("absente du bulletin");
@@ -243,7 +375,7 @@
           const sm2 = document.createElement("small");
           const bits = [];
           if (it.kind === "piste") bits.push(COULEURS[it.couleur]);
-          if (it.kind === "rm" && !isola) bits.push(it.type);
+          if (it.kind === "rm") bits.push(NOM_TYPE(it.type));
           if (it.horaires) bits.push(it.horaires);
           if (S.bulletin && it.etat === "inconnu") bits.push("Absente du bulletin");
           sm2.textContent = bits.join(" · ");
@@ -484,7 +616,7 @@
     new ResizeObserver(redimensionner).observe(c);
   }
 
-  function brancherFond() {
+  function brancherFond(changement) {
     const cle = station + "-fond";
     const bouton = $("b-fond");
     function afficher() {
@@ -492,7 +624,7 @@
       const plan = $("plan");
       const domaine = isola ? "isola" : "auron";
       plan.className = off ? "" : "relief " + domaine;
-      plan.src = off ? (isola ? "assets/plan-isola.jpg" : "assets/plan.jpg") : "assets/fond-" + domaine + ".webp";
+      plan.src = off ? (isola ? "assets/isola/plan.webp" : "assets/plan.jpg") : "assets/fond-" + domaine + ".webp";
       plan.alt = (off ? "Plan officiel · " : "Relief du domaine · ") + nomStation;
       bouton.querySelector("span").textContent = off ? "Fond simplifié" : "Plan officiel";
       $("carte").classList.toggle("plan-off", off);
@@ -502,8 +634,33 @@
       S.planOfficiel = !S.planOfficiel;
       try { localStorage.setItem(cle, S.planOfficiel ? "plan" : "simple"); } catch { /* Facultatif. */ }
       afficher();
+      changement();
     };
     afficher();
+  }
+
+  function brancherMaj(actualiser) {
+    const bouton = $("b-maj"), msg = $("maj-etat");
+    bouton.hidden = demo;
+    bouton.onclick = async () => {
+      bouton.disabled = true;
+      msg.hidden = false;
+      msg.textContent = "Lecture du bulletin en cours…";
+      try {
+        const r = await fetch("api/maj/" + station, { method: "POST", cache: "no-store" });
+        const resultat = await r.json().catch(() => ({}));
+        if (r.ok && resultat.ok || r.status === 429) await actualiser();
+        if ([404, 405, 501].includes(r.status)) {
+          // Hébergement statique ou aperçu local sans serveur de collecte.
+          await actualiser();
+          msg.textContent = "Dernier bulletin disponible relu.";
+        } else msg.textContent = resultat.message || resultat.erreur || "Échec de la mise à jour.";
+      } catch {
+        msg.textContent = "Serveur de mise à jour injoignable.";
+      } finally {
+        bouton.disabled = false;
+      }
+    };
   }
 
   async function init() {
@@ -518,40 +675,67 @@
     $("officiel").href = $("verifier").href = $("source").href;
     $("credit").href = isola ? "https://isola2000.com/domaine-skiable/" : "https://hiver.auron.com/domaine-skiable/#planpistes";
     $("credit").textContent = "Station " + (isola ? "d’Isola 2000" : "d’Auron") + " / SEM des Cimes du Mercantour";
+    if (isola) $("credit").textContent = "Isola 2000 · Les Stations Nice Côte d’Azur";
     $("scene").style.width = W + "px";
     $("scene").style.height = H + "px";
     $("svg").setAttribute("viewBox", "0 0 " + W + " " + H);
-    brancherFond();
-    brancherCarte();
     try {
       const lire = (f) => getJSON(donnees + f);
-      const [ref, tr, labs, noms] = await Promise.all([
+      const [ref, tr, labs, noms, relief, cfg] = await Promise.all([
         lire("reference.json"), lire("traces.json"), lire("libelles.json").catch(() => ({})),
         isola ? {} : lire("libelles-pistes.json").catch(() => ({})),
+        isola ? lire("traces-relief.json") : null, lire("saison.json").catch(() => null),
       ]);
       S.ref = ref;
       S.libelles = labs.libelles || [];
       S.nomsPistes = noms;
       const filtrer = brancherFiltres();
-      let dernier, enCours = false;
-      // Un onglet laissé ouvert le matin doit pouvoir retrouver le bulletin
-      // dès sa publication, sans perdre les filtres ni le cadrage de la carte.
-      async function actualiser() {
+      const saison = lireSaison(cfg);
+      let dernier, enCours = false, dateChoisie = null;
+      function afficher() {
+        if (!dernier) return;
         const jour = aujourdhuiParis();
+        const actuel = dernier.b?.date_bulletin === jour;
+        const prevision = !!dernier.demain && (!actuel || dateChoisie === dernier.demain.date_bulletin);
+        const bu = prevision ? { b: dernier.demain, prevision } : dernier;
+        $("b-jour").hidden = !dernier.demain || !actuel;
+        $("b-jour").textContent = prevision ? "Aujourd’hui" : "Demain";
+        S.bulletin = bu.b;
+        construire(ref, S.planOfficiel || !isola ? tr : relief, bu.b);
+        entete(bu);
+        filtrer();
+        if (S.sel) montrerInfo(S.sel, true);
+      }
+      $("b-jour").onclick = () => {
+        dateChoisie = S.bulletin === dernier.demain ? null : dernier.demain.date_bulletin;
+        afficher();
+      };
+      brancherFond(afficher);
+      brancherCarte();
+      brancherMaj(actualiser);
+      // Conserver filtres, sélection et cadrage lors d'une actualisation.
+      async function actualiser() {
         if (enCours || (demo && dernier)) return;
-        if (dernier?.b && dernier.b.date_bulletin !== jour) entete(dernier);
+        const jour = aujourdhuiParis();
         enCours = true;
         try {
-          const bu = await window.chargerBulletin({ station, ref, jour, lire, stockage: () => localStorage, demo });
-          if (dernier?.b && !bu.b) return;
-          if (dernier && bu.b?.date_bulletin === dernier.b?.date_bulletin &&
-              bu.b?.recupere_le === dernier.b?.recupere_le && bu.sauvegarde === dernier.sauvegarde && bu.exemple === dernier.exemple) return;
-          dernier = bu;
-          S.bulletin = bu.b;
-          construire(ref, tr, bu.b);
-          entete(bu);
-          filtrer();
-          if (S.sel) montrerInfo(S.sel, true);
+          const bu = await window.chargerBulletin({ station, ref, jour, lire, stockage: () => localStorage, demo,
+            lendemain: heureParis() >= HEURE_BULLETIN_LENDEMAIN ? lendemain(jour) : null });
+          if (params.get("hors-saison") === "1" || (!demo && horsSaison(saison.etat, jour, bu.b?.date_bulletin))) {
+            ecranHorsSaison(saison, bu.b);
+            return;
+          }
+          document.body.classList.remove("hs-actif");
+          $("hors-saison").hidden = true;
+          if (!bu.b && dernier?.b) {
+            bu.b = dernier.b;
+            bu.sauvegarde = true;
+          }
+          if (dernier?.jour === jour && bu.b?.date_bulletin === dernier.b?.date_bulletin &&
+              bu.b?.recupere_le === dernier.b?.recupere_le && bu.sauvegarde === dernier.sauvegarde &&
+              bu.demain?.recupere_le === dernier.demain?.recupere_le) return;
+          dernier = { ...bu, jour };
+          afficher();
         } finally {
           enCours = false;
         }

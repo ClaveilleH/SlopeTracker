@@ -26,7 +26,7 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
           const exemple = JSON.parse(readFileSync(new URL(chemin.replace('bulletin.', 'bulletin.exemple.'), site)));
           return route.fulfill({ json: { ...exemple, exemple: false, date_bulletin: jourParis() } });
         }
-        if (chemin.includes('archive/')) return route.fulfill({ status: 404 });
+        if (chemin.endsWith('bulletin-demain.json') || chemin.includes('archive/')) return route.fulfill({ status: 404 });
         return route.fulfill({ path: fileURLToPath(new URL(chemin, site)) });
       });
       const action = (selecteur) => mobile ? page.tap(selecteur) : page.click(selecteur);
@@ -57,8 +57,8 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       const cadrage = () => page.locator('#scene').evaluate((scene) => scene.style.transform);
       const vue = await cadrage();
       await action('#b-fond');
-      assert.match(await page.getAttribute('#plan', 'src'), /plan(-isola)?\.jpg$/);
-      assert.deepEqual(await dimensionsFond(), [2048, isola ? 1087 : 1448]);
+      assert.match(await page.getAttribute('#plan', 'src'), /(?:plan\.jpg|isola\/plan\.webp)$/);
+      assert.deepEqual(await dimensionsFond(), isola ? [2560, 1358] : [2048, 1448]);
       assert.equal(await cadrage(), vue);
       await action('#b-plein');
       await page.waitForSelector('dialog[open] #carte');
@@ -69,7 +69,7 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.reload();
       await page.waitForSelector('#liste button');
       assert.match(await page.textContent('#message'), /enregistré/);
-      assert.match(await page.getAttribute('#plan', 'src'), /plan(-isola)?\.jpg$/);
+      assert.match(await page.getAttribute('#plan', 'src'), /(?:plan\.jpg|isola\/plan\.webp)$/);
       await action('#b-fond');
       assert.deepEqual(await dimensionsFond(), relief);
       await page.goto(page.url() + (isola ? '&' : '?') + 'demo=1');

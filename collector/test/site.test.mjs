@@ -41,12 +41,24 @@ test('sans stockage ni bulletin, aucun exemple ne remplace les ouvertures du jou
 
 test('Isola : identifiants et coordonnées du plan, aucun doublon de tracé', () => {
   const { pistes, remontees } = lireJson('isola-2000/reference.json');
-  const { traces, width, height } = lireJson('isola-2000/traces.json');
-  const attendus = new Set([...pistes, ...remontees].map((p) => p.id));
-  for (const { id, points } of traces) {
-    assert.ok(attendus.delete(id), id);
-    assert.ok(points.length >= 2, id);
-    for (const [x, y] of points) assert.ok(x >= 0 && x <= width && y >= 0 && y <= height, id);
+  for (const fond of ['traces', 'traces-relief']) {
+    const { traces, width, height } = lireJson('isola-2000/' + fond + '.json');
+    const attendus = new Set([...pistes, ...remontees].map((p) => p.id));
+    for (const { id, points, segments } of traces) {
+      assert.ok(attendus.delete(id), id);
+      for (const ligne of segments || [points]) {
+        assert.ok(ligne.length >= 2, id);
+        for (const [x, y] of ligne) assert.ok(x >= 0 && x <= width && y >= 0 && y <= height, id);
+      }
+    }
+    assert.deepEqual([...attendus], fond === 'traces' ? [] : ['acces-chalets-merc']);
   }
-  assert.deepEqual([...attendus], ['acces-chalets-merc']);
+});
+
+test('la prévision ne remplace le bulletin du jour qu’à partir de minuit', async () => {
+  const demain = { ...bulletin, date_bulletin: '2026-12-29' };
+  const options = { station: 'auron', ref, jour, lire: async (nom) => nom === 'bulletin.json' ? bulletin : demain };
+  assert.deepEqual(await chargerBulletin(options), { b: bulletin });
+  assert.deepEqual(await chargerBulletin({ ...options, lendemain: demain.date_bulletin }), { b: bulletin, demain });
+  assert.deepEqual(await chargerBulletin({ ...options, jour: demain.date_bulletin }), { b: demain });
 });

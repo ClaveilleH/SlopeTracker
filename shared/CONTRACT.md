@@ -23,7 +23,7 @@ Les collecteurs Node écrivent dans `site/data/` pour Auron (`AURON_OUT_DIR`) et
 
 ## Isola 2000
 
-Le [bulletin](https://isola2000.com/bulletin-pistes/) est lu en JPEG ou en PDF de même mise en page.
+Le [bulletin](https://isola2000.com/bulletin-pistes/) est lu en JPEG, en PNG ou en PDF de même mise en page.
 Le lecteur contrôle la grille, les noms, les coches et le récapitulatif. Voir les
 [variantes reconnues](../collector/README.md#isola-2000).
 
@@ -37,10 +37,21 @@ Le lecteur contrôle la grille, les noms, les coches et le récapitulatif. Voir 
   "recupere_le": "2026-12-12T07:05:12+01:00",
   "source": { "bkcode": "0054275170a40615b3662", "key": "261211162220-...", "publie_le": "2026-12-11T16:22:20" },
   "neige": { "min_cm": 40, "max_cm": 50 },
+  "avalanche": { "niveau": 1, "libelle": "faible" },
   "secteurs": { "Las Donnas": "ouvert", "Sauma Longue": "ouvert", "Demandols": "ouvert", "Lieuson": "ferme" },
   "pistes":    { "les-nabines": { "etat": "ouverte", "methode": "texte" } },
   "remontees": { "rm-teleriou": { "etat": "ouverte", "horaires": "8h30-17h30", "methode": "texte" } },
   "resume": { "pistes_ouvertes": 13, "pistes_total": 45, "remontees_ouvertes": 8, "remontees_total": 18 },
+  "tarifs": {
+    "journee": {
+      "normal": { "libelle": "DF 20 %", "adulte": 35.2, "ados": 29.6, "enfant": "OFFERT" },
+      "decouverte": { "libelle": "F.DECOUVERTE", "adulte": 30.8, "ados": 23.6, "enfant": "OFFERT" }
+    },
+    "demi_journee": {
+      "normal": { "libelle": "DF 20 %", "adulte": 28.2, "ados": 23.7, "enfant": "OFFERT" },
+      "decouverte": { "libelle": "F.DECOUVERTE", "adulte": 24.6, "ados": 18.9, "enfant": "OFFERT" }
+    }
+  },
   "avertissements": ["..."]
 }
 ```
@@ -50,12 +61,22 @@ Le lecteur contrôle la grille, les noms, les coches et le récapitulatif. Voir 
 - Les identifiants sont stables et proviennent de la référence de chaque station. Pour Auron, maintenir
   `shared/reference.json` identique à `site/data/reference.json`. Le total des pistes exclut les autres activités.
 - À Isola, `source` contient `page` et `image` (adresse du document). `libelle_date`, `secteurs`
-  et les horaires sont facultatifs. Seule la ligne TCD4 absente de la grille courte peut avoir
-  `etat: "inconnu"` et `methode: "absent"` dans un bulletin publié.
+  et les horaires sont facultatifs. Une remontée absente peut être déduite d’un récapitulatif
+  cohérent (méthode `recapitulatif`). Lorsque les sous-totaux TCD et TK se contredisent,
+  la ligne manquante de Pélevos reste à l’état `inconnu` (méthode `absent`).
 - La publication se fait par fichier temporaire puis renommage atomique, après validation
   de la lecture et du jour à Paris. Une erreur de lecture (code 3 à Auron, 1 à Isola)
-  ou une date différente (code 2) conserve les données précédentes.
+  ou une date non exploitable (code 2, ou 4 à Auron si elle est illisible) conserve les données précédentes.
+- Le bulletin du lendemain est écrit à part dans `bulletin-demain.json` (code 5, sans alerte
+  ni notification Discord). Le site le propose à partir de 17 h et le relit dès minuit si
+  le bulletin du matin manque encore.
 - Auron archive également les fichiers `archive/AAAA-MM-JJ.{json,png,svg}`. En cas de
   récupération depuis une archive externe, `source.archive` indique l’URL du SVG
   et seuls le JSON et le PNG sont écrits localement.
   Le rejeu d’un fichier local est marqué par `exemple: true`.
+- Les deux stations utilisent `avalanche` pour le niveau de risque lu dans le bulletin.
+  Si la lecture échoue, le collecteur enregistre `null` et un avertissement.
+- À Auron, `tarifs` contient les prix en euros et les libellés de colonnes du bulletin.
+  Chaque valeur est un nombre, un texte (« OFFERT ») ou `null` si la lecture a échoué.
+  La lecture du SVG et la reconnaissance de texte avec Tesseract se complètent.
+  L’absence du tableau entraîne un avertissement et `tarifs: null`.

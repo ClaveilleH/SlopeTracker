@@ -14,7 +14,7 @@ Site personnel et non officiel. Seuls les bulletins des stations et la signalisa
 - À [Auron](https://hiver.auron.com/bulletin-des-pistes/), Chromium ouvre le lecteur Calaméo.
   Le collecteur lit la première page SVG chargée par le navigateur et complète le texte avec les
   coches et les tampons « FERME » du rendu. Il produit aussi une image du jour et peut envoyer le résumé sur Discord.
-- À [Isola 2000](https://isola2000.com/bulletin-pistes/), le collecteur lit le JPEG original ou la
+- À [Isola 2000](https://isola2000.com/bulletin-pistes/), le collecteur lit le JPEG, le PNG ou la
   première page du PDF de même mise en page. Tesseract reconnaît la date, la neige, les libellés et les
   compteurs. Le lecteur vérifie les croix par ligne et les compare au récapitulatif.
 
@@ -27,6 +27,28 @@ stockage local est disponible. Si le JSON est illisible ou plus ancien, le site 
 Un bandeau signale une sauvegarde ou une date dépassée. Sans bulletin exploitable, la carte indique
 des états inconnus. Un onglet visible vérifie le JSON toutes les cinq minutes et au retour de la connexion.
 Une connexion reste nécessaire pour charger le site et les fonds de carte.
+
+À partir de 17 h, si les prévisions du lendemain sont disponibles dans `bulletin-demain.json`,
+le bouton « Demain » permet de les consulter sans perdre les ouvertures du jour. À minuit,
+elles prennent le relais en attendant la collecte du matin. Le bouton « Mettre à jour » appelle
+le service `deploy/maj-serveur.mjs` via nginx. Pour l’activer sur le serveur, installer et démarrer
+`deploy/systemd/slopetracker-maj.service` avec les chemins et l’utilisateur du déploiement.
+Dans l’aperçu statique, ce bouton relit les fichiers disponibles.
+
+## Hors saison
+
+Quand une station est fermée, le site remplace la carte et la liste par un écran « La saison est terminée ».
+Chaque station a un fichier commité `site/data/saison.json` (Auron) ou `site/data/isola-2000/saison.json` :
+
+```json
+{ "etat": "auto", "message": "Réouverture prévue mi-décembre 2027" }
+```
+
+- `etat` : `"auto"` (défaut, aussi si le fichier manque ou est invalide), `"ouverte"` (jamais d’écran hors saison) ou `"fermee"` (toujours).
+- `message` : texte libre optionnel, affiché à la place de « À la saison prochaine ! ».
+- En mode `auto`, l’écran apparaît de mai à novembre (heure de Paris) quand le bulletin réel manque ou date de plus de 5 jours.
+  Un bulletin périmé en hiver garde l’avertissement habituel.
+- `?hors-saison=1` force l’écran pour tester (`?station=isola-2000&hors-saison=1` pour Isola 2000).
 
 ## Structure
 
@@ -112,7 +134,7 @@ propose les mêmes horaires avec un cron qui gère `CRON_TZ` (cronie). Les sorti
 consultables avec `journalctl -u slopetracker-isola.service` sous systemd ou dans `collector/collect-isola.log` sous cron.
 
 À Auron, les collectes purgent les anciennes images d’archive et conservent les JSON d’historique.
-Les alertes de bulletin en retard partent au dernier essai. Les erreurs techniques alertent à chaque essai.
+Les alertes de bulletin en retard partent au dernier essai. Les alertes Discord sont limitées à une par jour et par code d’erreur.
 
 ### Variables de configuration
 
@@ -155,8 +177,8 @@ Pour ajouter une ligne au bulletin d’Auron, synchroniser `shared/reference.jso
 publication en cas de ligne non identifiée.
 
 À Isola 2000, les identifiants de `site/data/isola-2000/reference.json` relient les lignes du bulletin
-aux tracés de `traces.json` dans le même dossier (2048 × 1087). « Accès Chalets Merc. » reste dans la liste
-sans tracé identifié. Un changement de mise en page, d’ordre ou de libellé peut nécessiter une mise à jour
+aux tracés de `traces.json` sur le plan officiel (2560 × 1358) et de `traces-relief.json`
+sur le relief (2048 × 1087). « Accès Chalets Merc. » est repéré sur le plan officiel uniquement. Un changement de mise en page, d’ordre ou de libellé peut nécessiter une mise à jour
 de la référence et de `collector/parse-isola.mjs`.
 
 ## Crédits

@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { parseBulletin } from './parse.mjs';
 import { renderCarte } from './render-carte.mjs';
 import { purgerArchive } from './archive.mjs';
-import { bulletinDuJour, ecrireAtomique, jourParis, recuperer } from './bulletin.mjs';
+import { bulletinDuJour, ecrireAtomique, jourParis, lendemain, recuperer } from './bulletin.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PAGE_URL = 'https://hiver.auron.com/bulletin-des-pistes/';
@@ -88,14 +88,23 @@ export function publierAuron({ dossier, svg, png, source, maintenant = new Date(
   const stamp = bulletin.date_bulletin;
   for (const w of bulletin.avertissements) log('AVERTISSEMENT', w);
   // Aucune écriture (même en archive) avant ces contrôles.
+  if (!stamp) return 4;
   if (!valide) return 3;
-  if (!exemple && stamp !== jourParis(maintenant)) {
+  const jour = jourParis(maintenant);
+  const demain = !exemple && !source?.archive && stamp === lendemain(jour);
+  if (!exemple && !demain && stamp !== jour) {
     log(`Bulletin pas à jour : ${stamp} (attendu ${jourParis(maintenant)})`);
     return 2;
   }
-  const destination = path.join(dossier, 'bulletin.json');
+  const destination = path.join(dossier, demain ? 'bulletin-demain.json' : 'bulletin.json');
   if (exemple && fs.existsSync(destination) && !JSON.parse(fs.readFileSync(destination, 'utf8')).exemple) {
     throw new Error('Un bulletin réel est en place. Utilisez AURON_OUT_DIR pour le rejeu hors ligne.');
+  }
+  if (demain) {
+    fs.mkdirSync(dossier, { recursive: true });
+    ecrireAtomique(destination, JSON.stringify(bulletin, null, 2) + '\n');
+    log('Prévisions enregistrées pour le', stamp);
+    return 5;
   }
   const archive = path.join(dossier, 'archive', stamp);
   fs.mkdirSync(path.dirname(archive), { recursive: true });
@@ -123,14 +132,18 @@ async function main() {
     });
     let code = await publier(document);
     const archive = process.env.AURON_ARCHIVE_URL;
-    if (code === 2 && archive && !fromSvg) {
+    const prevision = code === 5;
+    if ((code === 2 || prevision) && archive && !fromSvg) {
       const jour = jourParis();
       if (!bulletinDuJour(path.join(OUT_DIR, 'bulletin.json'), jour)) {
         log('Recherche du bulletin du jour dans les archives', jour);
         const copie = await lireArchive(archive, jour).catch((e) => {
           log('Archive indisponible :', e.message);
         });
-        if (copie) code = await publier(copie);
+        if (copie) {
+          const resultat = await publier(copie);
+          if (!prevision || resultat === 0) code = resultat;
+        }
       }
     }
     if (code) return code;
@@ -143,7 +156,7 @@ async function main() {
       fs.rmSync(path.join(OUT_DIR, 'carte-du-jour.png'), { force: true });
       log('AVERTISSEMENT rendu de la carte du jour échoué :', e.message);
     }
-    return 0;
+    return prevision ? 5 : 0;
   } finally {
     await browser.close();
   }
