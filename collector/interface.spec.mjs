@@ -30,8 +30,14 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
         return route.fulfill({ path: fileURLToPath(new URL(chemin, site)) });
       });
       const action = (selecteur) => mobile ? page.tap(selecteur) : page.click(selecteur);
+      const dimensionsFond = () => page.locator('#plan').evaluate(async (img) => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      });
       await page.goto('http://pistes.test/' + (isola ? '?station=isola-2000' : ''));
       await page.waitForSelector('#liste button');
+      const relief = isola ? [2048, 1229] : [2056, 1619];
+      assert.deepEqual(await dimensionsFond(), relief);
       assert.match(await page.textContent('#message'), /exemple/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), largeur);
       await action('[data-type="piste"]');
@@ -45,8 +51,12 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await page.waitForSelector('#alerte', { state: 'hidden' });
       assert.equal(await page.locator('#liste button[aria-pressed=true]').count(), 1);
+      const cadrage = () => page.locator('#scene').evaluate((scene) => scene.style.transform);
+      const vue = await cadrage();
       await action('#b-fond');
       assert.match(await page.getAttribute('#plan', 'src'), /plan(-isola)?\.jpg$/);
+      assert.deepEqual(await dimensionsFond(), [2048, isola ? 1087 : 1448]);
+      assert.equal(await cadrage(), vue);
       await action('#b-plein');
       await page.waitForSelector('dialog[open] #carte');
       await action('#b-plein');
@@ -57,6 +67,8 @@ test('cartes tactiles, filtres et reprise après une coupure', async (t) => {
       await page.waitForSelector('#liste button');
       assert.match(await page.textContent('#message'), /enregistré/);
       assert.match(await page.getAttribute('#plan', 'src'), /plan(-isola)?\.jpg$/);
+      await action('#b-fond');
+      assert.deepEqual(await dimensionsFond(), relief);
       assert.deepEqual(erreurs, []);
       await page.close();
     });

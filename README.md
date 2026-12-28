@@ -34,7 +34,8 @@ Une connexion reste nécessaire pour charger le site et les fonds de carte.
 | `site/` | site statique sans build : `index.html`, `app.js`, `bulletin.js`, `labels.js`, `style.css`, éditeur de tracés `editeur.html` |
 | `site/data/` | `reference.json` (liste des pistes/remontées), `traces.json`, `libelles*.json`, `bulletin.exemple.json` |
 | `site/data/isola-2000/` | référence d’Isola 2000, tracés sur le plan de la station, exemple du 12 décembre 2026 |
-| `site/tools/fond.py` | génération du fond de relief simplifié à partir du plan |
+| `site/relief.css` | cadrage des panoramas des deux stations, partagé avec le rendu de la carte du jour |
+| `site/tools/fond.py` | génération de l’ancien fond lissé d’Auron |
 | `deploy/` | wrapper cron `collect.sh`, `crontab.example`, `nginx.example.conf` |
 | `shared/` | contrat de données (`CONTRACT.md`), méthode de tracé, exemples de bulletin |
 

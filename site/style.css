@@ -102,8 +102,6 @@ h1 { margin: 0 0 4px; font-weight: 800; font-size: 2rem; line-height: 1.15; lett
 #fenetre.glisse { cursor: grabbing }
 .scene { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none }
 .scene img, .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
-.scene img { object-fit: cover; object-position: center bottom }
-.isola .carte:not(.plan-off) img { opacity: .74; filter: saturate(.52) }
 #plein {
   position: fixed; inset: 0; margin: 0; padding: 0; border: 0; color: inherit;
   width: 100%; max-width: none; height: 100%; max-height: none;

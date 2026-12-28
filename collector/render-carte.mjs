@@ -97,6 +97,7 @@ export function construireHtml({ bulletin, reference, traces, libelles, fondData
 html,body{margin:0;background:#e2eefc}
 body{width:${W}px;height:${H}px;position:relative;overflow:hidden;font-family:system-ui,"DejaVu Sans",Arial,sans-serif}
 img,svg{position:absolute;left:0;top:0;width:${W}px;height:${H}px}
+${fs.readFileSync(path.join(SITE, 'relief.css'), 'utf8')}
 svg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-width:4px;stroke-linejoin:round;fill:#27384a;font-size:17px;font-weight:600}
 .alt{font-weight:400;fill:#51647a;font-size:16px}
@@ -110,7 +111,7 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 .np-piste-fermee{font-weight:500;fill:#6b7682;stroke-opacity:.75}
 .np-rm-ouverte,.np-rm-fermee{font-variant:small-caps;font-weight:600;letter-spacing:.06em}
 .np-rm-ouverte{fill:#33414f}.np-rm-fermee{fill:#7d8793;stroke-opacity:.7}
-.titre{position:absolute;left:40px;top:34px;color:#0b4f8a}
+.titre{position:absolute;left:40px;top:34px;color:#0b4f8a;background:rgba(255,255,255,.92);padding:12px 26px;border-radius:16px}
 .titre h1{margin:0;font-size:58px;line-height:1.05}.titre h1 span{font-weight:400;opacity:.8}
 .titre p{margin:6px 0 0;font-size:30px;text-transform:capitalize;color:#27384a}
 .cpts{position:absolute;right:40px;top:34px;display:flex;gap:14px}
@@ -118,9 +119,9 @@ text{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-opacity:.8;stroke-
 .c b{display:block;font-size:46px;line-height:1.1}.c span{font-size:19px;opacity:.9}
 .leg{position:absolute;left:40px;bottom:30px;background:rgba(255,255,255,.92);border-radius:14px;padding:12px 20px;display:flex;gap:22px;font-size:21px;color:#27384a;align-items:center}
 .leg i{display:inline-block;width:34px;height:8px;border-radius:4px;vertical-align:middle;margin-right:8px}
-.src{position:absolute;right:30px;bottom:14px;font-size:15px;color:#45566a}
+.src{position:absolute;right:30px;bottom:14px;font-size:15px;color:#45566a;background:rgba(255,255,255,.92);padding:5px 10px;border-radius:8px}
 </style>
-<img src="${fondDataUrl}">
+<img class="relief auron" src="${fondDataUrl}">
 <svg id="svg" viewBox="0 0 ${W} ${H}"><g>${fermees}</g><g>${labs}</g><g>${pistes}</g><g>${rms}</g><g id="noms"></g></svg>
 <div class="titre"><h1>Auron <span>pistes ouvertes</span></h1><p>${esc(libDate(bulletin))}</p></div>
 <div class="cpts">${cpt(`${pO} / ${reference.pistes.filter((p) => p.type === 'piste').length}`, 'pistes ouvertes')}${cpt(`${rO} / ${reference.remontees.length}`, 'remontées ouvertes')}${cpt(neige, 'neige')}</div>
@@ -140,7 +141,7 @@ export async function renderCarte({ outDir, browser: externe } = {}) {
   const traces = statique('traces.json');
   const libelles = statique('libelles.json');
   const nomsPistes = statique('libelles-pistes.json');
-  const fond = fs.readFileSync(path.join(SITE, 'assets', 'fond.webp'));
+  const fond = fs.readFileSync(path.join(SITE, 'assets', 'fond-auron.webp'));
   const html = construireHtml({ bulletin, reference, traces, libelles, nomsPistes, fondDataUrl: `data:image/webp;base64,${fond.toString('base64')}` });
   const browser = externe || await chromium.launch({ executablePath: process.env.AURON_CHROMIUM || undefined, args: ['--no-sandbox'] });
   try {

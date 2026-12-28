@@ -519,9 +519,11 @@
     const bouton = $("b-fond");
     function afficher() {
       const off = S.planOfficiel;
-      const suffixe = isola ? "-isola" : "";
-      $("plan").src = "assets/" + (off ? "plan" + suffixe + ".jpg" : "fond" + suffixe + ".webp");
-      $("plan").alt = (off ? "Plan officiel · " : "Relief du domaine · ") + nomStation;
+      const plan = $("plan");
+      const domaine = isola ? "isola" : "auron";
+      plan.className = off ? "" : "relief " + domaine;
+      plan.src = off ? (isola ? "assets/plan-isola.jpg" : "assets/plan.jpg") : "assets/fond-" + domaine + ".webp";
+      plan.alt = (off ? "Plan officiel · " : "Relief du domaine · ") + nomStation;
       bouton.querySelector("span").textContent = off ? "Fond simplifié" : "Plan officiel";
       $("carte").classList.toggle("plan-off", off);
     }
