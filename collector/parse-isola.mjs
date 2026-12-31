@@ -257,19 +257,38 @@ export function parseBulletinIsola(buffer, reference) {
   // Isoler les chiffres si les lettres ou les couleurs gênent l'OCR du récapitulatif.
   const annonces = {};
   const chiffres = {};
+  function* lecturesRecap(i, type) {
+    const paire = (t) => (/^\d{1,2} \d{1,2}$/.test(t) ? t.split(' ').map(Number) : null);
+    for (const seuil of [120, 100, 145]) {
+      passes[seuil] ??= lireTextes(image, extraits, seuil);
+      const [libelle, ...reste] = passes[seuil][recap + i].split(' ');
+      if (libelle.toUpperCase() !== type) continue;
+      const lu = paire(reste.join(' '));
+      if (lu) yield lu;
+      chiffres[seuil] ??= lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), seuil, ['-c', 'tessedit_char_whitelist=0123456789']);
+      const isole = paire(chiffres[seuil][i]);
+      if (isole) yield isole;
+    }
+  }
   for (const [i, type] of TYPES_RM.entries()) {
-    const lu = lire(recap + i, (t) => {
-      if (t.split(' ')[0].toUpperCase() !== type) return null;
-      const brut = t.split(' ').slice(1).join(' ');
-      if (/^\d{1,2} \d{1,2}$/.test(brut)) return brut.split(' ').map(Number);
-      for (const seuil of [120, 100, 145]) {
-        chiffres[seuil] ??= lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), seuil, ['-c', 'tessedit_char_whitelist=0123456789']);
-        const n = chiffres[seuil][i];
-        if (/^\d{1,2} \d{1,2}$/.test(n)) return n.split(' ').map(Number);
+    const attendues = compteurs.pistes[COULEURS[i]];
+    const cochees = compteurs.remontees[type];
+    const sansLigne = absents.filter((r) => r.type === type).length;
+    // L'OCR confond parfois deux chiffres (« 3 » pour « 9 ») : relire avant de conclure
+    // à une incohérence. Sans lecture conforme aux coches, les contrôles plus bas rejettent.
+    const lectures = [];
+    let lu = null;
+    for (const paire of lecturesRecap(i, type)) {
+      lectures.push(paire);
+      if (paire[1] === attendues && [0, sansLigne].includes(paire[0] - cochees)) {
+        lu = paire;
+        break;
       }
-    }, `Récapitulatif illisible (${type})`);
+    }
+    lu ??= lectures.find((paire) => paire[1] === attendues) ?? lectures[0];
+    if (!lu) throw new Error(`Récapitulatif illisible (${type}) : ${passes[120][recap + i] || '(vide)'}`);
     annonces[type] = lu[0];
-    if (lu[1] !== compteurs.pistes[COULEURS[i]]) throw new Error(`Compteurs incohérents avec les coches (${type} / ${COULEURS[i]})`);
+    if (lu[1] !== attendues) throw new Error(`Compteurs incohérents avec les coches (${type} / ${COULEURS[i]})`);
   }
 
   // Si les deux colonnes se contredisent, ne pas annoncer l'ouverture
