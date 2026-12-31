@@ -4,11 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse } from 'parse5';
+import { bulletinDuJour, ecrireAtomique, jourParis, lendemain, recuperer } from './bulletin.mjs';
 import { parseBulletinIsola } from './parse-isola.mjs';
 
 const PAGE = 'https://isola2000.com/bulletin-pistes/';
 const DOSSIER_DATA = fileURLToPath(new URL('../site/data/isola-2000/', import.meta.url));
-const JOUR_PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
 const lireReference = () => JSON.parse(fs.readFileSync(path.join(DOSSIER_DATA, 'reference.json'), 'utf8'));
 const json = (bulletin) => JSON.stringify(bulletin, null, 2) + '\n';
 const attribut = (el, nom) => el.attrs?.find((a) => a.name === nom)?.value;
@@ -26,68 +26,87 @@ export function trouverImageBulletin(html) {
     enfant.tagName === 'h1' && enfant.childNodes.some((texte) => /^\s*Bulletin des pistes\s*$/i.test(texte.value || ''))));
   const corps = blocs[titre + 1];
   if (titre < 0 || !corps || !classe(corps, 'acf-texte')) throw new Error('Bloc du bulletin Isola introuvable');
-  const images = Array.from(elements(corps)).filter((el) => el.tagName === 'img' && attribut(el, 'src'));
-  if (images.length !== 1) throw new Error(`Image du bulletin Isola introuvable ou ambiguë (${images.length})`);
-  const image = new URL(attribut(images[0], 'src'), PAGE);
-  if (image.origin !== new URL(PAGE).origin || !/^\/wp-content\/uploads\/.+\.(jpe?g|png)$/i.test(image.pathname)) {
-    throw new Error('Adresse inattendue pour l’image du bulletin Isola');
+  const contenus = Array.from(elements(corps));
+  const images = contenus.filter((el) => el.tagName === 'img').map((el) => attribut(el, 'data-src') || attribut(el, 'src')).filter(Boolean);
+  const pdf = contenus.filter((el) => el.tagName === 'a').map((el) => attribut(el, 'href')).filter((url) => /\.pdf(?:[?#]|$)/i.test(url));
+  const liens = pdf.length ? pdf : images;
+  if (liens.length !== 1) throw new Error(`Bulletin Isola introuvable ou ambigu (${liens.length})`);
+  const image = new URL(liens[0], PAGE);
+  if (image.origin !== new URL(PAGE).origin || !/^\/wp-content\/uploads\/.+\.(?:jpe?g|png|pdf)$/i.test(image.pathname)) {
+    throw new Error('Adresse inattendue pour le bulletin Isola');
   }
   return image.href;
 }
 
 async function telecharger(url, fetcher) {
-  const r = await fetcher(url, { signal: AbortSignal.timeout(25000), redirect: 'error' });
+  const r = await fetcher(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
   if (!r.ok) throw new Error(`HTTP ${r.status} — ${url}`);
   return r;
 }
 
-function bulletinDuJour(fichier, jour) {
-  try {
-    const b = JSON.parse(fs.readFileSync(fichier, 'utf8'));
-    // récupéré le jour même : un bulletin du lendemain lu la veille au soir (bouton) est relu le matin
-    return b.date_bulletin === jour && b.exemple === false && !!b.recupere_le && JOUR_PARIS.format(new Date(b.recupere_le)) === jour;
-  } catch {
-    return false;
-  }
+async function lireDocument(image, fetcher) {
+  const document = await telecharger(image, fetcher);
+  const contenu = Buffer.from(await document.arrayBuffer());
+  const pdf = contenu.subarray(0, 5).toString() === '%PDF-' && contenu.includes('%%EOF');
+  const jpeg = contenu[0] === 0xff && contenu[1] === 0xd8 && contenu.includes(Buffer.from([0xff, 0xd9]));
+  const png = contenu.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) && contenu.includes('IEND');
+  if (!pdf && !jpeg && !png) throw new Error('Document Isola incomplet ou inattendu');
+  return contenu;
 }
 
-function publier(dossier, destination, bulletin) {
-  fs.mkdirSync(dossier, { recursive: true });
-  const temporaire = fs.mkdtempSync(path.join(dossier, '.bulletin-'));
-  const fichier = path.join(temporaire, 'bulletin.json');
-  try {
-    fs.writeFileSync(fichier, json(bulletin));
-    fs.renameSync(fichier, destination);
-  } finally {
-    fs.rmSync(temporaire, { recursive: true, force: true });
-  }
+// Quand le site affiche déjà demain, retrouver le fichier daté du jour
+// chez la station. Le nom sert uniquement à le localiser, la date est relue par OCR.
+export function lienDateIsola(image, jour) {
+  const nom = new URL(image).pathname.split('/').pop();
+  const suffixe = nom.match(/^\d{2}-\d{2}-\d{2}((?:-page-0001)?\.(?:jpe?g|png|pdf))$/i)?.[1];
+  if (!suffixe) return null;
+  const [an, mois, j] = jour.split('-');
+  const chemin = `/wp-content/uploads/${an}/${mois}/${j}-${mois}-${an.slice(2)}${suffixe}`;
+  return new URL(chemin, PAGE).href;
 }
 
 export async function collecterIsola({
-  dossier = process.env.ISOLA_OUT_DIR || DOSSIER_DATA, horloge = () => new Date(), fetcher = fetch, ignorerSiAJour = false,
+  dossier = process.env.ISOLA_OUT_DIR || DOSSIER_DATA, horloge = () => new Date(), fetcher = fetch, delais, ignorerSiAJour = false,
 } = {}) {
   const destination = path.join(dossier, 'bulletin.json');
-  if (ignorerSiAJour && bulletinDuJour(destination, JOUR_PARIS.format(horloge()))) {
+  if (ignorerSiAJour && bulletinDuJour(destination, jourParis(horloge()))) {
     return { code: 0, message: 'Bulletin Isola déjà collecté aujourd’hui.' };
   }
-  const page = await telecharger(PAGE, fetcher);
-  const image = trouverImageBulletin(await page.text());
-  const fichierImage = await telecharger(image, fetcher);
-  const bulletin = parseBulletinIsola(Buffer.from(await fichierImage.arrayBuffer()), lireReference());
+  const document = await recuperer(async () => {
+    const page = await telecharger(PAGE, fetcher);
+    const image = trouverImageBulletin(await page.text());
+    return { image, contenu: await lireDocument(image, fetcher) };
+  }, delais);
+  const ref = lireReference();
+  const bulletin = parseBulletinIsola(document.contenu, ref);
   const maintenant = horloge();
-  const jour = JOUR_PARIS.format(maintenant);
-  const lendemain = bulletin.date_bulletin > jour;
-  if (bulletin.date_bulletin !== jour && !lendemain) {
+  const jour = jourParis(maintenant);
+  function publier(fichier, b, image) {
+    fs.mkdirSync(dossier, { recursive: true });
+    ecrireAtomique(fichier, json({ ...b, exemple: false, recupere_le: maintenant.toISOString(), source: { page: PAGE, image } }));
+  }
+  const demain = bulletin.date_bulletin === lendemain(jour);
+  if (!demain && bulletin.date_bulletin !== jour) {
     return { code: 2, message: `Bulletin Isola daté du ${bulletin.date_bulletin} (attendu ${jour}).` };
   }
-  publier(dossier, destination, {
-    ...bulletin, exemple: false, recupere_le: maintenant.toISOString(), source: { page: PAGE, image },
-  });
+  if (demain && !bulletinDuJour(destination, jour)) {
+    const lien = lienDateIsola(document.image, jour);
+    if (lien && lien !== document.image) {
+      try {
+        const copie = parseBulletinIsola(await lireDocument(lien, fetcher), ref);
+        if (copie.date_bulletin === jour && jourParis(horloge()) === jour) publier(destination, copie, lien);
+      } catch (e) {
+        console.warn('Bulletin daté d’Isola indisponible :', e.message);
+      }
+    }
+  }
+  const fichier = demain ? path.join(dossier, 'bulletin-demain.json') : destination;
+  publier(fichier, bulletin, document.image);
   const r = bulletin.resume;
   return {
-    code: lendemain ? 5 : 0, // 5 : bulletin du lendemain déjà publié (le soir), écrit et affiché
-    message: `Isola 2000, ${bulletin.date_bulletin} : ${r.pistes_ouvertes}/${r.pistes_total} pistes, ${r.remontees_ouvertes}/${r.remontees_total} remontées → ${destination}`
-      + (bulletin.avertissements?.length ? `\nAVERTISSEMENT ${bulletin.avertissements.join('\nAVERTISSEMENT ')}` : ''),
+    code: demain ? 5 : 0,
+    message: `Isola 2000, ${bulletin.date_bulletin} : ${r.pistes_ouvertes}/${r.pistes_total} pistes, ${r.remontees_ouvertes}/${r.remontees_total} remontées → ${fichier}`
+      + (bulletin.avertissements.length ? `\nAVERTISSEMENT ${bulletin.avertissements.join('\nAVERTISSEMENT ')}` : ''),
   };
 }
 

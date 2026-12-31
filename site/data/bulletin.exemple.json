@@ -306,7 +306,9 @@
  },
  "resume": {
   "pistes_ouvertes": 13,
-  "remontees_ouvertes": 8
+  "pistes_total": 45,
+  "remontees_ouvertes": 8,
+  "remontees_total": 18
  },
  "avertissements": [
   "Données d'exemple"

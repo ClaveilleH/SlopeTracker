@@ -3,40 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pistes ouvertes à Auron aujourd'hui</title>
+<meta name="theme-color" content="#102c4a">
+<title>SlopeTracker · Carte des pistes</title>
 <meta name="description" content="Cartes, ouvertures et enneigement à Auron et Isola 2000, d'après les bulletins officiels des stations.">
+<link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="relief.css">
 </head>
 <body>
 <header class="entete">
-  <div>
+  <div class="cadre barre">
+    <div class="marque"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#mountain-snow"/></svg>Slope<span>Tracker</span></div>
     <nav class="stations" aria-label="Station de ski">
-      <a href="./" data-station="auron" aria-current="page">Auron</a>
+      <a href="./" data-station="auron">Auron</a>
       <a href="?station=isola-2000" data-station="isola-2000">Isola 2000</a>
     </nav>
-    <h1><strong id="nom-station">Auron</strong> <span>pistes ouvertes</span></h1>
-    <div class="ligne-date">
-      <p id="date-bulletin" class="date">Chargement du bulletin…</p>
-      <button id="b-maj" class="b-maj" type="button" title="Relire le bulletin officiel maintenant">↻ Mettre à jour</button>
-    </div>
-    <p id="maj-etat" class="maj-etat" role="status" hidden></p>
-    <ul id="par-couleur" class="par-couleur" aria-label="Pistes ouvertes par couleur" hidden></ul>
+    <a class="source" id="source" href="https://hiver.auron.com/bulletin-des-pistes/" target="_blank" rel="noopener">Bulletin officiel<svg class="icone" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"/></svg></a>
   </div>
-  <div id="alerte" class="alerte" hidden role="alert"></div>
-  <div class="compteurs">
-    <div class="compteur"><b id="c-pistes">–</b><small>pistes ouvertes</small></div>
-    <div class="compteur"><b id="c-rm">–</b><small>remontées ouvertes</small></div>
-    <div class="compteur"><b id="c-neige">–</b><small>neige</small></div>
-    <div class="compteur" id="avalanche" hidden><b><i id="ava-pastille" class="ava"></i><span id="c-avalanche">–</span></b><small id="ava-libelle">risque d’avalanche</small></div>
-    <div class="compteur" id="forfait" hidden><b id="c-forfait">–</b><small>forfait adulte / jour</small></div>
-  </div>
-  <ul class="legende" aria-label="Légende">
-    <li><i class="pastille verte"></i>Verte</li><li><i class="pastille bleue"></i>Bleue</li>
-    <li><i class="pastille rouge"></i>Rouge</li><li><i class="pastille noire"></i>Noire</li>
-    <li><i class="trait ferme"></i>Fermée</li>
-    <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-cabine" d="M2 6H32"/><path class="marques f-cabine" d="M2 6H32"/></svg>Télécabine</li><li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-siege" d="M2 6H32"/><path class="marques f-siege" d="M2 6H32"/></svg>Télésiège</li>
-    <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-teleski" d="M2 6H32"/><path class="marques f-teleski" d="M2 6H32"/></svg>Téléski</li><li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-tapis" d="M2 6H32"/><path class="marques f-tapis" d="M2 6H32"/></svg>Tapis</li>
-  </ul>
 </header>
 
 <section id="hors-saison" class="hors-saison" aria-labelledby="hs-titre" hidden>
@@ -59,41 +42,120 @@
   </div>
 </section>
 
-<main>
-  <section class="carte-wrap" aria-label="Carte des pistes">
-    <div id="carte" class="carte" tabindex="0">
-      <div id="scene" class="scene">
-        <img id="plan" alt="" width="2048" height="1448" draggable="false" hidden>
-        <div id="cache-legende" class="cache-legende" hidden></div>
-        <svg id="svg" viewBox="0 0 2048 1448" xmlns="http://www.w3.org/2000/svg"></svg>
-      </div>
-      <button id="b-fond" class="b-fond" type="button" aria-pressed="false" title="Basculer entre le fond simplifié et le plan officiel" hidden>Plan officiel</button>
-      <div class="zoom-btns">
-        <button id="z-plus" aria-label="Zoom avant">+</button>
-        <button id="z-moins" aria-label="Zoom arrière">−</button>
-        <button id="z-reset" aria-label="Tout voir">⤢</button>
-      </div>
-      <div id="info" class="info" hidden></div>
+<main class="cadre">
+  <section class="bilan" aria-label="Bulletin d’ouverture">
+    <div class="station">
+      <h1 id="nom-station">Auron</h1>
+      <div class="date"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#calendar-days"/></svg><span id="date-bulletin">Chargement du bulletin…</span></div>
     </div>
-    <p class="lien-jour" data-pour-station="auron"><a href="data/carte-du-jour.png" target="_blank" rel="noopener">Image du jour</a> : la carte d'aujourd'hui en une image à partager.</p>
-    <p class="attribution" data-pour-station="isola-2000" hidden>Plan des pistes © Isola 2000 · Les Stations Nice Côte d’Azur</p>
-    <p class="aide">Molette ou pincer pour zoomer, glisser pour déplacer, toucher une piste pour les détails.</p>
+    <div class="compteurs">
+      <div class="compteur">
+        <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#mountain"/></svg>
+        <div><b id="c-pistes">–</b><small>Pistes ouvertes</small></div>
+      </div>
+      <div class="compteur">
+        <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#cable-car"/></svg>
+        <div><b id="c-rm">–</b><small>Remontées <span>ouvertes</span></small></div>
+      </div>
+      <div class="compteur">
+        <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#snowflake"/></svg>
+        <div><b id="c-neige">–</b><small>Enneigement</small></div>
+      </div>
+    </div>
   </section>
+  <div class="details-jour">
+    <ul id="par-couleur" class="par-couleur" aria-label="Pistes ouvertes par couleur" hidden></ul>
+    <div id="avalanche" hidden><i id="ava-pastille" class="ava"></i><b id="c-avalanche"></b> <span id="ava-libelle"></span></div>
+    <div id="forfait" hidden><b id="c-forfait"></b> / jour adulte</div>
+    <div class="actions-jour">
+      <button id="b-jour" type="button" hidden>Demain</button>
+      <button id="b-maj" type="button" hidden>Mettre à jour</button>
+    </div>
+  </div>
+  <p id="maj-etat" role="status" hidden></p>
+  <div id="alerte" class="alerte" hidden role="status">
+    <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#circle-exclamation-point"/></svg>
+    <span id="message"></span>
+    <a id="verifier" target="_blank" rel="noopener">Vérifier le bulletin</a>
+  </div>
 
-  <section class="liste-wrap" aria-label="Liste des pistes et remontées">
-    <div class="filtres">
-      <label><input type="checkbox" id="f-ouvertes" disabled> Ouvertes seulement</label>
-      <span id="f-compte" class="f-compte"></span>
-    </div>
-    <div id="liste"></div>
-  </section>
+  <div class="domaine">
+    <section class="carte-wrap" aria-label="Carte des pistes">
+      <div id="cadre-carte">
+        <div id="carte" class="carte" tabindex="0" role="region" aria-label="Plan interactif" aria-describedby="aide">
+          <div id="fenetre">
+            <div id="scene" class="scene">
+              <img id="plan" alt="" draggable="false">
+              <svg id="svg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+          </div>
+          <button id="b-fond" class="b-fond" type="button">
+            <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#layers"/></svg><span>Plan officiel</span>
+          </button>
+          <button id="b-plein" type="button" aria-label="Agrandir la carte" title="Agrandir la carte">
+            <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#maximize"/></svg>
+          </button>
+          <div class="zoom-btns">
+            <button id="z-plus" type="button" aria-label="Zoom avant"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></button>
+            <button id="z-moins" type="button" aria-label="Zoom arrière"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#minus"/></svg></button>
+            <button id="z-reset" type="button" aria-label="Recentrer la carte" title="Recentrer la carte"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#scan"/></svg></button>
+          </div>
+          <div id="info" class="info" hidden aria-live="polite">
+            <div id="detail"></div>
+            <button id="fermer" type="button" aria-label="Fermer les détails"><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <dialog id="plein" aria-label="Carte agrandie"></dialog>
+      <ul class="legende" aria-label="Légende">
+        <li><i class="dot verte"></i>Verte</li><li><i class="dot bleue"></i>Bleue</li>
+        <li><i class="dot rouge"></i>Rouge</li><li><i class="dot noire"></i>Noire</li>
+        <li data-pour-station="auron"><i class="dot autre"></i>Autre</li>
+        <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-cabine" d="M2 6H32"/><path class="marques f-cabine" d="M2 6H32"/></svg>Télécabine</li>
+        <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-siege" d="M2 6H32"/><path class="marques f-siege" d="M2 6H32"/></svg>Télésiège</li>
+        <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-teleski" d="M2 6H32"/><path class="marques f-teleski" d="M2 6H32"/></svg>Téléski</li>
+        <li><svg class="ico-rm" viewBox="0 0 34 12" aria-hidden="true"><path class="trace rm f-tapis" d="M2 6H32"/><path class="marques f-tapis" d="M2 6H32"/></svg>Tapis</li>
+        <li><i class="trait ferme"></i>Fermée</li>
+        <li id="legende-inconnue" hidden><i class="trait inconnu"></i>État inconnu</li>
+      </ul>
+      <div class="aide">
+        <span id="aide">Sélectionnez un tracé pour afficher ses détails. Cliquez sur la carte pour zoomer à la molette ou pincez avec deux doigts.</span>
+        <a id="image-jour" href="data/carte-du-jour.png" target="_blank" rel="noopener" hidden>Image du jour <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"/></svg></a>
+      </div>
+    </section>
+
+    <section class="liste-wrap" aria-label="Liste des pistes et remontées">
+      <div class="filtres">
+        <div class="recherche">
+          <svg class="icone" aria-hidden="true"><use href="assets/icons.svg#search"/></svg>
+          <input type="search" id="recherche" aria-label="Rechercher une piste, une remontée ou un secteur" placeholder="Piste, remontée ou secteur…" autocomplete="off">
+          <button id="effacer" type="button" aria-label="Effacer la recherche" hidden><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button>
+        </div>
+        <div class="types" role="group" aria-label="Type de tracé">
+          <button type="button" data-type="tout" aria-pressed="true">Tout</button>
+          <button type="button" data-type="piste" aria-pressed="false">Pistes</button>
+          <button type="button" data-type="rm" aria-pressed="false">Remontées</button>
+        </div>
+        <div class="options">
+          <label><input type="checkbox" role="switch" id="f-ouvertes" disabled> Ouvertes seulement</label>
+          <button type="button" id="retour-carte" hidden><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#map"/></svg>Carte</button>
+          <span id="f-compte" role="status"></span>
+        </div>
+      </div>
+      <div id="liste"></div>
+      <div id="vide" hidden>
+        <p>Aucun résultat pour ces filtres.</p>
+        <button id="reinitialiser" type="button">Effacer les filtres</button>
+      </div>
+    </section>
+  </div>
 </main>
-
-<footer class="pied">
-  <p data-pour-station="auron">Données : <a href="https://hiver.auron.com/bulletin-des-pistes/" target="_blank" rel="noopener">bulletin d'ouverture officiel d'Auron</a>, relevé automatiquement chaque jour. Seul le bulletin officiel fait foi : les conditions peuvent changer selon la météo.</p>
-  <p data-pour-station="auron">Plan des pistes © Station d'Auron / SEM des Cimes du Mercantour, repris de <a href="https://hiver.auron.com/domaine-skiable/#planpistes" target="_blank" rel="noopener">hiver.auron.com</a>. Les tracés colorés sont approximatifs. Site personnel, non officiel.</p>
-  <p data-pour-station="isola-2000" hidden>Ouvertures et neige d’après le <a href="https://isola2000.com/bulletin-pistes/" target="_blank" rel="noopener">bulletin prévisionnel officiel d’Isola 2000</a>. Les conditions peuvent évoluer au cours de la journée.</p>
+<footer class="cadre pied">
+  <p>Site non officiel. Les ouvertures peuvent évoluer en journée. Consultez le
+    <a id="officiel" target="_blank" rel="noopener">bulletin de la station</a> et les panneaux sur place.</p>
+  <p>Tracés approximatifs. Plan et relief © <a id="credit" target="_blank" rel="noopener"></a>.</p>
 </footer>
+<script src="bulletin.js"></script>
 <script src="labels.js"></script>
 <script src="app.js"></script>
 </body>

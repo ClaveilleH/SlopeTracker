@@ -1,180 +1,170 @@
 #!/usr/bin/env node
 // Collecteur quotidien du bulletin des pistes d'Auron.
-// Usage : node collect.mjs [--from-svg fichier.svg]
-// Env   : AURON_OUT_DIR (défaut ../site/data), AURON_CHROMIUM (chemin d'un Chromium, sinon celui de Playwright)
-// Codes de sortie : 0 ok, 1 erreur technique, 2 bulletin pas à jour, 3 états inconnus, 4 date illisible,
-// 5 bulletin du lendemain déjà publié (le soir ; pas une erreur).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { gunzipSync } from 'node:zlib';
 import { parseBulletin } from './parse.mjs';
 import { renderCarte } from './render-carte.mjs';
 import { purgerArchive } from './archive.mjs';
+import { bulletinDuJour, ecrireAtomique, jourParis, lendemain, recuperer } from './bulletin.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PAGE_URL = 'https://hiver.auron.com/bulletin-des-pistes/';
 const OUT_DIR = path.resolve(process.env.AURON_OUT_DIR || path.join(HERE, '..', 'site', 'data'));
 const REFERENCE = path.join(HERE, '..', 'shared', 'reference.json');
-const SCALE = 2; // 1131x1600 -> 2262x3200
-
 const log = (...a) => console.log(new Date().toISOString(), ...a);
-const pad = (n) => String(n).padStart(2, '0');
 
-function localDate(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-function localIso(d = new Date()) {
-  const off = -d.getTimezoneOffset();
-  const sign = off >= 0 ? '+' : '-';
-  return `${localDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
-}
-
-function launchBrowser() {
-  const executablePath = process.env.AURON_CHROMIUM || undefined;
-  return chromium.launch({ executablePath, args: ['--no-sandbox'] });
-}
-
-/** Charge la page d'Auron, intercepte le JSON Calaméo et l'URL de p1.svgz, récupère le SVG dans la frame Calaméo. */
+// Lire directement la réponse chargée par le lecteur. Son jeton peut expirer
+// entre deux requêtes. Les métadonnées du livre sont facultatives.
 async function fetchSvg(browser) {
   const page = await browser.newPage({ locale: 'fr-FR' });
   let book = null;
-  let svgUrl = null;
-  page.on('response', async (r) => {
-    if (r.url().includes('d.calameo.com/viewer/book/get')) book = await r.json().catch(() => null);
-  });
-  page.on('request', (r) => {
-    if (/\/p1\.svgz/.test(r.url())) svgUrl = r.url();
-  });
-  await page.goto(PAGE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  for (let i = 0; i < 90 && !(book && svgUrl); i++) await page.waitForTimeout(500);
-  if (!book || !svgUrl) throw new Error(`Calaméo non intercepté (book=${!!book}, p1.svgz=${!!svgUrl})`);
-  const frame = page.frames().find((f) => f.url().includes('calameo.com'));
-  if (!frame) throw new Error('Frame Calaméo introuvable');
-  const svg = await frame.evaluate(async (u) => {
-    const b = new Uint8Array(await (await fetch(u)).arrayBuffer());
-    if (b[0] === 0x1f && b[1] === 0x8b) { // svgz non décompressé par le navigateur
-      return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    }
-    return new TextDecoder().decode(b);
-  }, svgUrl);
-  if (!svg.includes('<svg')) throw new Error('Réponse Calaméo inattendue (pas un SVG)');
-  await page.close();
-  const key = book?.content?.key ?? null;
-  const k = key && key.match(/^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
-  return {
-    svg,
-    source: {
-      bkcode: new URL(svgUrl).searchParams.get('bkcode') ?? book?.content?.bkcode ?? '0054275170a40615b3662',
-      key,
-      publie_le: k ? `20${k[1]}-${k[2]}-${k[3]}T${k[4]}:${k[5]}:${k[6]}` : null,
-    },
-  };
-}
-
-/** Rend le SVG en PNG (2262x3200) en l'ouvrant dans une page Chromium. */
-async function renderPng(browser, svgPath) {
-  const page = await browser.newPage({ viewport: { width: 1131, height: 1600 }, deviceScaleFactor: SCALE });
-  await page.goto('file://' + svgPath);
-  const png = await page.screenshot({ type: 'png' });
-  await page.close();
-  return png;
-}
-
-function writeAtomic(file, data) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, data);
-  fs.renameSync(tmp, file);
-}
-
-async function main() {
-  const i = process.argv.indexOf('--from-svg');
-  const fromSvg = i >= 0 ? path.resolve(process.argv[i + 1] ?? '') : null;
-  const reference = JSON.parse(fs.readFileSync(REFERENCE, 'utf8'));
-  fs.mkdirSync(path.join(OUT_DIR, 'archive'), { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'auron-'));
-  const browser = await launchBrowser();
   try {
-    let svg, source = null;
-    if (fromSvg) {
-      svg = fs.readFileSync(fromSvg, 'utf8');
-      log('SVG lu depuis', fromSvg);
-    } else {
-      log('Récupération du bulletin sur', PAGE_URL);
-      ({ svg, source } = await fetchSvg(browser));
-    }
-    const svgTmp = path.join(tmpDir, 'bulletin.svg');
-    fs.writeFileSync(svgTmp, svg);
-    const png = await renderPng(browser, svgTmp);
-
-    const parsed = parseBulletin(svg, png, reference);
-    const today = localDate();
-    const bulletin = {
-      date_bulletin: parsed.date_bulletin,
-      libelle_date: parsed.libelle_date,
-      recupere_le: localIso(),
-      source,
-      neige: parsed.neige,
-      avalanche: parsed.avalanche,
-      secteurs: parsed.secteurs,
-      pistes: parsed.pistes,
-      remontees: parsed.remontees,
-      resume: parsed.resume,
-      tarifs: parsed.tarifs,
-      avertissements: parsed.avertissements,
+    page.on('response', async (r) => {
+      if (r.url().includes('d.calameo.com/viewer/book/get')) book = await r.json().catch(() => null);
+    });
+    const [reponse] = await Promise.all([
+      page.waitForResponse((r) => /\/p1\.svgz?$/.test(new URL(r.url()).pathname) && r.ok(), { timeout: 45000 }),
+      page.goto(PAGE_URL, { waitUntil: 'domcontentloaded', timeout: 40000 }).then(async () => {
+        const cadre = page.locator('iframe[src*="calameo.com"]').first();
+        if (await cadre.count()) await cadre.scrollIntoViewIfNeeded({ timeout: 5000 });
+      }),
+    ]);
+    const data = await reponse.body();
+    const svg = (data[0] === 0x1f && data[1] === 0x8b ? gunzipSync(data) : data).toString('utf8');
+    if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error('SVG Calaméo incomplet');
+    const key = book?.content?.key ?? null;
+    const k = key?.match(/^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
+    return {
+      svg,
+      source: {
+        bkcode: new URL(reponse.url()).searchParams.get('bkcode') ?? book?.content?.bkcode ?? '0054275170a40615b3662',
+        key,
+        publie_le: k ? `20${k[1]}-${k[2]}-${k[3]}T${k[4]}:${k[5]}:${k[6]}` : null,
+      },
     };
-
-    const stamp = bulletin.date_bulletin || today;
-    const archive = path.join(OUT_DIR, 'archive', stamp);
-    writeAtomic(`${archive}.svg`, svg);
-    writeAtomic(`${archive}.png`, png);
-    const json = JSON.stringify(bulletin, null, 2) + '\n';
-    writeAtomic(`${archive}.json`, json);
-    writeAtomic(path.join(OUT_DIR, 'bulletin.json'), json);
-    log(`bulletin.json écrit : ${OUT_DIR} (PNG : ${archive}.png)`);
-    log(`Bulletin du ${bulletin.date_bulletin} : ${bulletin.resume.pistes_ouvertes} pistes et ${bulletin.resume.remontees_ouvertes} remontées ouvertes`);
-    for (const w of bulletin.avertissements) log('AVERTISSEMENT', w);
-
-    // Image du jour : un échec du rendu ne doit jamais faire échouer la collecte.
-    try {
-      const f = await renderCarte({ outDir: OUT_DIR, browser });
-      log('Image du jour écrite :', f[0]);
-    } catch (e) {
-      log('AVERTISSEMENT rendu de la carte du jour échoué :', e && e.message ? e.message : e);
-    }
-
-    // Ne garder que les images du bulletin courant (les JSON d'archive restent).
-    const supprimes = purgerArchive(path.join(OUT_DIR, 'archive'), stamp);
-    if (supprimes.length) log(`Archive : ${supprimes.length} ancien(s) fichier(s) supprimé(s)`);
-
-    const inconnus = [...Object.values(bulletin.pistes), ...Object.values(bulletin.remontees)].filter((x) => x.etat === 'inconnu').length;
-    if (!bulletin.date_bulletin) {
-      // date illisible = mise en page changée, pas un simple retard : code distinct, toujours alerté
-      log('Date du bulletin illisible');
-      return 4;
-    }
-    if (!fromSvg && bulletin.date_bulletin > today) {
-      // le soir, la station publie déjà le bulletin du lendemain : écrit et affiché, sans alerte ni Discord
-      log(`Bulletin du lendemain déjà publié : ${bulletin.date_bulletin}`);
-      return 5;
-    }
-    if (!fromSvg && bulletin.date_bulletin !== today) {
-      log(`Bulletin pas à jour : ${bulletin.date_bulletin} (attendu ${today})`);
-      return 2;
-    }
-    if (inconnus) {
-      log(`${inconnus} état(s) inconnu(s)`);
-      return 3;
-    }
-    return 0;
   } finally {
-    await browser.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await page.close();
   }
 }
 
-main().then((code) => process.exit(code), (e) => {
-  console.error(new Date().toISOString(), 'ERREUR', e);
-  process.exit(1);
-});
+// L'image seule est rendue, sans exécuter les scripts éventuels du document.
+async function renderPng(browser, svg) {
+  const page = await browser.newPage({ viewport: { width: 1131, height: 1600 }, deviceScaleFactor: 2 });
+  try {
+    await page.setContent('<style>body{margin:0}</style><img width="1131" height="1600">');
+    await page.evaluate(async (source) => {
+      const img = document.querySelector('img');
+      img.src = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
+      await img.decode();
+    }, svg);
+    return await page.screenshot({ type: 'png' });
+  } finally {
+    await page.close();
+  }
+}
+
+// Une instance qui démarre le soir peut avoir manqué le bulletin du matin.
+// Seul le document source est relu. Le contrôle de date et des états reste identique.
+export async function lireArchive(base, jour, fetcher = fetch) {
+  const url = new URL(jour + '.svg', base.endsWith('/') ? base : base + '/');
+  if (url.protocol !== 'https:') throw new Error('Archive HTTPS requise');
+  const r = await fetcher(url.href, { signal: AbortSignal.timeout(12000), redirect: 'error' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const svg = await r.text();
+  if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error('Archive SVG illisible');
+  return { svg, source: { archive: url.href } };
+}
+
+export function publierAuron({ dossier, svg, png, source, maintenant = new Date(), exemple = false }) {
+  const reference = JSON.parse(fs.readFileSync(REFERENCE, 'utf8'));
+  const { valide, ...parsed } = parseBulletin(svg, png, reference);
+  const bulletin = { ...parsed, exemple, source, recupere_le: maintenant.toISOString() };
+  bulletin.resume.pistes_total = reference.pistes.filter((p) => p.type === 'piste').length;
+  bulletin.resume.remontees_total = reference.remontees.length;
+  const stamp = bulletin.date_bulletin;
+  for (const w of bulletin.avertissements) log('AVERTISSEMENT', w);
+  // Aucune écriture (même en archive) avant ces contrôles.
+  if (!stamp) return 4;
+  if (!valide) return 3;
+  const jour = jourParis(maintenant);
+  const demain = !exemple && !source?.archive && stamp === lendemain(jour);
+  if (!exemple && !demain && stamp !== jour) {
+    log(`Bulletin pas à jour : ${stamp} (attendu ${jourParis(maintenant)})`);
+    return 2;
+  }
+  const destination = path.join(dossier, demain ? 'bulletin-demain.json' : 'bulletin.json');
+  if (exemple && fs.existsSync(destination) && !JSON.parse(fs.readFileSync(destination, 'utf8')).exemple) {
+    throw new Error('Un bulletin réel est en place. Utilisez AURON_OUT_DIR pour le rejeu hors ligne.');
+  }
+  if (demain) {
+    fs.mkdirSync(dossier, { recursive: true });
+    ecrireAtomique(destination, JSON.stringify(bulletin, null, 2) + '\n');
+    log('Prévisions enregistrées pour le', stamp);
+    return 5;
+  }
+  const archive = path.join(dossier, 'archive', stamp);
+  fs.mkdirSync(path.dirname(archive), { recursive: true });
+  const json = JSON.stringify(bulletin, null, 2) + '\n';
+  // Ne pas republier sur le domaine du site un SVG provenant d'un miroir.
+  if (!source?.archive) ecrireAtomique(`${archive}.svg`, svg);
+  ecrireAtomique(`${archive}.png`, png);
+  ecrireAtomique(`${archive}.json`, json);
+  ecrireAtomique(destination, json);
+  log(`Bulletin du ${stamp} : ${bulletin.resume.pistes_ouvertes} pistes et ${bulletin.resume.remontees_ouvertes} remontées ouvertes`);
+  purgerArchive(path.dirname(archive), stamp);
+  return 0;
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { 'from-svg': { type: 'string' } } });
+  const fromSvg = values['from-svg'];
+  const browser = await chromium.launch({ executablePath: process.env.AURON_CHROMIUM || undefined, args: ['--no-sandbox'] });
+  try {
+    const document = fromSvg
+      ? { svg: fs.readFileSync(fromSvg, 'utf8'), source: null }
+      : await recuperer(() => fetchSvg(browser));
+    const publier = async ({ svg, source }) => publierAuron({
+      dossier: OUT_DIR, svg, png: await renderPng(browser, svg), source, exemple: !!fromSvg,
+    });
+    let code = await publier(document);
+    const archive = process.env.AURON_ARCHIVE_URL;
+    const prevision = code === 5;
+    if ((code === 2 || prevision) && archive && !fromSvg) {
+      const jour = jourParis();
+      if (!bulletinDuJour(path.join(OUT_DIR, 'bulletin.json'), jour)) {
+        log('Recherche du bulletin du jour dans les archives', jour);
+        const copie = await lireArchive(archive, jour).catch((e) => {
+          log('Archive indisponible :', e.message);
+        });
+        if (copie) {
+          const resultat = await publier(copie);
+          if (!prevision || resultat === 0) code = resultat;
+        }
+      }
+    }
+    if (code) return code;
+
+    // Un échec du rendu n'invalide pas les données. Ne pas joindre la carte de la veille.
+    try {
+      const [f] = await renderCarte({ outDir: OUT_DIR, browser });
+      log('Image du jour écrite :', f);
+    } catch (e) {
+      fs.rmSync(path.join(OUT_DIR, 'carte-du-jour.png'), { force: true });
+      log('AVERTISSEMENT rendu de la carte du jour échoué :', e.message);
+    }
+    return prevision ? 5 : 0;
+  } finally {
+    await browser.close();
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().then((code) => { process.exitCode = code; }).catch((e) => {
+    console.error(new Date().toISOString(), 'ERREUR', e);
+    process.exitCode = 1;
+  });
+}

@@ -37,7 +37,7 @@
     {"id": "verps", "nom": "Verps", "secteur": "Saint Sauveur", "couleur": "bleue", "type": "piste"},
     {"id": "saint-sauveur", "nom": "Saint Sauveur", "secteur": "Saint Sauveur", "couleur": "bleue", "type": "piste"},
     {"id": "bartavelle", "nom": "Bartavelle", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},
-    {"id": "clarada", "nom": "Clarada", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},
+    {"id": "clarada", "nom": "Calada", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},
     {"id": "cloutas", "nom": "Cloutas", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},
     {"id": "merlier", "nom": "Merlier", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},
     {"id": "gypaete", "nom": "Gypaète", "secteur": "Saint Sauveur", "couleur": "rouge", "type": "piste"},

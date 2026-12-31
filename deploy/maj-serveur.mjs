@@ -19,7 +19,7 @@ const MESSAGES = {
   2: 'Le bulletin du jour n’est pas encore publié par la station.',
   3: 'Bulletin récupéré, mais certains états sont illisibles.',
   4: 'Le bulletin a changé de mise en page : lecture impossible pour l’instant.',
-  5: 'Le bulletin de demain est déjà publié : il est affiché.',
+  5: 'La station a publié le bulletin de demain. Il est consultable dès 17 h.',
 };
 const etat = {}; // station -> { enCours: Promise|null, fin: ms, resultat }
 

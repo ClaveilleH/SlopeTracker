@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { lireDate } from './bulletin.mjs';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 
@@ -18,15 +19,14 @@ const RECAPS = [
 ];
 const COULEURS = ['verte', 'bleue', 'rouge', 'noire'];
 const TYPES_RM = ['TCD', 'TS', 'TK', 'TAPIS'];
-const MOIS = 'janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ');
-const JOURS = 'dimanche lundi mardi mercredi jeudi vendredi samedi'.split(' ');
 const sansAccents = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const cle = (texte) => sansAccents(texte).replace(/[^a-z0-9]/g, '');
 const VARIANTES_OCR = {
-  jomartin: '1omartin', ouvertes: ['quvertes', 'guvertes'], stadedeslalom: 'stadedeslalcm', tsf4marmottes: 'tsf4amarmottes',
+  jomartin: ['1omartin'], ouvertes: ['quvertes', 'cuvertes', 'guvertes'], stadedeslalom: ['stadedeslalcm'],
+  tsf4marmottes: ['tsf4amarmottes', 'tsfamarmottes'], tcd8mercantour: ['tcdemercantour'],
+  tsd6valette: ['tsdevalette'], pisteageant: ['pisteageants'], calada: ['clarada'],
 };
 
-// Le bulletin est publié en JPEG ou, depuis le 18/12/2026, en PNG (même mise en page, 1654x2338).
 // Distance d'édition (Levenshtein) : l'OCR confond parfois une lettre (« PARES » pour « PARCS »).
 function distance(a, b) {
   let ligne = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -48,7 +48,15 @@ function decoder(buffer) {
     if (png.width * png.height > 12e6) throw new Error('Bulletin Isola trop grand');
     return png;
   }
-  return jpeg.decode(buffer, { maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false });
+  if (buffer.subarray(0, 5).toString() !== '%PDF-') {
+    return jpeg.decode(buffer, { maxResolutionInMP: 12, maxMemoryUsageInMB: 128, tolerantDecoding: false });
+  }
+  const rendu = spawnSync('pdftoppm', ['-singlefile', '-scale-to', String(HAUTEUR * 2), '-png', '-'], {
+    input: buffer, timeout: 15000, maxBuffer: 12 * 1024 * 1024,
+  });
+  if (rendu.error) throw new Error(`Conversion PDF impossible (poppler-utils) : ${rendu.error.message}`);
+  if (rendu.status !== 0) throw new Error('Bulletin PDF illisible');
+  return PNG.sync.read(rendu.stdout);
 }
 
 function pixels(buffer) {
@@ -69,18 +77,18 @@ function pixels(buffer) {
   };
 }
 
-function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false, minLignes = nbLignes) {
+function grille(image, colonnes, [haut, bas], nbLignes, nom, entete = false, minLignes = nbLignes, couverture = 0.88) {
   const x0 = colonnes[0] + 4, x1 = colonnes.at(-1) - 4;
   const traits = [];
   let precedent = -Infinity;
   for (let y = haut - 4; y <= bas + 4; y++) {
     let bleus = 0;
     for (let x = x0; x < x1; x++) if (image.bleu(x, y)) bleus++;
-    if (bleus < (x1 - x0) * 0.88) continue;
+    if (bleus < (x1 - x0) * couverture) continue;
     if (y > precedent + 1) traits.push(y);
     precedent = y;
   }
-  if (traits.length > nbLignes + 1 || traits.length < minLignes + 1 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
+  if (Math.abs(traits[0] - haut) > 4 || traits.length > nbLignes + 1 || traits.length < minLignes + 1 || traits.some((y, i) => i && (y - traits[i - 1] < 18 || y - traits[i - 1] > 28))) {
     throw new Error(`Grille incomplète ou déplacée (${nom})`);
   }
   const y0 = traits[Number(entete)], y1 = traits.at(-1);
@@ -113,8 +121,8 @@ function lireCoche(image, [gauche, haut, droite, bas], nom) {
   return true;
 }
 
-// Une seule passe Tesseract. Chaque extrait occupe sa propre ligne, y compris si l'OCR ne lit rien.
-function lireTextes(image, extraits, options = []) {
+// Une bande par passe Tesseract. Chaque extrait occupe sa propre ligne, y compris si l'OCR ne lit rien.
+function lireTextes(image, extraits, seuil = 120, options = []) {
   const pas = 56;
   const bande = new PNG({ width: 670, height: extraits.length * pas });
   bande.data.fill(255);
@@ -125,7 +133,7 @@ function lireTextes(image, extraits, options = []) {
       const debutY = i * pas + (pas - h) / 2;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          if (image.gris(gauche + x / 2, haut + y / 2) < 120) {
+          if (image.gris(gauche + x / 2, haut + y / 2) < seuil) {
             const p = 4 * ((debutY + y) * bande.width + debutX + x);
             bande.data.fill(0, p, p + 3);
           }
@@ -145,19 +153,6 @@ function lireTextes(image, extraits, options = []) {
     if (niveau === '5' && texte?.trim()) mots[Math.floor((Number(y) + Number(h) / 2) / pas)]?.push(texte.trim());
   }
   return mots.map((ligne) => ligne.join(' '));
-}
-
-function lireDate(texte) {
-  const m = sansAccents(texte).match(/^([a-z]+) (\d{1,2}) ([a-z]+) (20\d{2})$/);
-  if (m) {
-    const [, semaine, j, mois, an] = m;
-    const mm = MOIS.indexOf(mois);
-    const date = new Date(Date.UTC(Number(an), mm, Number(j)));
-    if (mm >= 0 && date.getUTCMonth() === mm && date.getUTCDate() === Number(j) && JOURS[date.getUTCDay()] === semaine) {
-      return date.toISOString().slice(0, 10);
-    }
-  }
-  throw new Error(`Date du bulletin illisible : ${texte}`);
 }
 
 export function parseBulletinIsola(buffer, reference) {
@@ -209,7 +204,7 @@ export function parseBulletinIsola(buffer, reference) {
   let lignesRecap = null, cellules = null;
   for (const { colonnes, cases } of RECAPS) {
     try {
-      [, ...lignesRecap] = grille(image, colonnes, [832, 945], 5, 'récapitulatif', true);
+      [, ...lignesRecap] = grille(image, colonnes, [832, 945], 5, 'récapitulatif', true, 5, 0.75);
       cellules = cases;
       break;
     } catch (err) {
@@ -217,15 +212,25 @@ export function parseBulletinIsola(buffer, reference) {
     }
   }
   for (const [y0, y1] of lignesRecap) extraits.push(cellules.map(([g, d]) => [g, y0 + 3, d, y1 - 3]));
-  const textes = lireTextes(image, extraits);
-  const date_bulletin = lireDate(textes[0]);
-  const neige = sansAccents(textes[1]).match(/^bas\s+(\d{1,3})\s*cm\s+haut\s+(\d{1,3})\s*cm$/);
-  if (!neige) throw new Error(`Enneigement illisible : ${textes[1]}`);
-  for (const { i, attendu } of textesAttendus) {
-    const lu = cle(textes[i]), normalise = cle(attendu);
-    if (lu !== normalise && ![VARIANTES_OCR[normalise]].flat().includes(lu) && distance(lu, normalise) > tolerance(normalise)) {
-      throw new Error(`Ligne « ${attendu} » illisible ou déplacée : ${textes[i] || '(vide)'}`);
+  // Sur une ligne illisible, réessayer avec un autre contraste sans jamais
+  // deviner un libellé, un chiffre ou une coche.
+  const passes = {};
+  function lire(i, reconnaitre, champ) {
+    for (const seuil of [120, 100, 145]) {
+      passes[seuil] ??= lireTextes(image, extraits, seuil);
+      const valeur = reconnaitre(passes[seuil][i]);
+      if (valeur) return valeur;
     }
+    throw new Error(`${champ} : ${passes[120][i] || '(vide)'}`);
+  }
+  const { date_bulletin } = lire(0, lireDate, 'Date du bulletin illisible');
+  const neige = lire(1, (t) => sansAccents(t).match(/^bas\s*(\d{1,3})\s*cm\s*haut\s*(\d{1,3})\s*cm$/), 'Enneigement illisible');
+  function correspond(texte, attendu) {
+    const lu = cle(texte), nom = cle(attendu);
+    return lu === nom || VARIANTES_OCR[nom]?.includes(lu) || distance(lu, nom) <= tolerance(nom);
+  }
+  for (const { i, attendu } of textesAttendus) {
+    lire(i, (t) => correspond(t, attendu), `Ligne « ${attendu} » illisible ou déplacée`);
   }
   // tableaux incomplets : chaque ligne lue est rapprochée de la prochaine remontée de même nom ;
   // celles qui n'ont pas de ligne sont « absentes » (état déduit plus bas du récapitulatif si possible)
@@ -237,45 +242,53 @@ export function parseBulletinIsola(buffer, reference) {
       curseur = 0;
       continue;
     }
-    const lu = cle(textes[a.i]);
-    const k = a.items.findIndex((item, j) => j >= curseur && (lu === cle(item.nom) || distance(lu, cle(item.nom)) <= tolerance(cle(item.nom))));
-    if (k < 0) throw new Error(`Ligne illisible ou inconnue : ${textes[a.i] || '(vide)'}`);
-    for (const item of a.items.slice(curseur, k)) absents.push(item);
-    const item = a.items[k];
+    const item = lire(a.i, (t) => a.items.find((i, j) => j >= curseur && correspond(t, i.nom)), 'Ligne illisible ou inconnue');
+    const k = a.items.indexOf(item);
+    absents.push(...a.items.slice(curseur, k));
     a.resultats[item.id] = { etat: a.ouverte ? 'ouverte' : 'fermee', methode: 'pixels' };
     if (a.ouverte) compteurs[a.kind][item.couleur || item.type]++;
     curseur = k + 1;
   }
   for (const item of absents) {
-    remontees[item.id] = { etat: 'inconnu', methode: 'absente-du-bulletin' };
+    remontees[item.id] = { etat: 'inconnu', methode: 'absent' };
     avertissements.push(`${item.nom} absente du bulletin`);
   }
 
-  // les chiffres seuls sont mal lus au milieu du texte (« (6) » pour « 0 ») : seconde passe limitée aux chiffres
-  const chiffres = lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), ['-c', 'tessedit_char_whitelist=0123456789']);
+  // Isoler les chiffres si les lettres ou les couleurs gênent l'OCR du récapitulatif.
+  const annonces = {};
+  const chiffres = {};
   for (const [i, type] of TYPES_RM.entries()) {
-    textes[recap + i] = `${textes[recap + i].split(' ')[0]} ${chiffres[i]}`;
-    const lu = textes[recap + i].match(/^(TCD|TS|TK|TAPIS) (\d{1,2}) (\d{1,2})$/i);
-    if (!lu || lu[1].toUpperCase() !== type) throw new Error(`Récapitulatif illisible (${type}) : ${textes[recap + i]}`);
-    // remontées absentes : le récapitulatif dit combien sont ouvertes, si c'est sans ambiguïté
-    const annonce = Number(lu[2]), cochees = compteurs.remontees[type];
-    const sansLigne = absents.filter((item) => item.type === type);
-    const ouvertesAbsentes = annonce - cochees;
-    if (sansLigne.length && (ouvertesAbsentes === 0 || ouvertesAbsentes === sansLigne.length)) {
-      for (const item of sansLigne) remontees[item.id] = { etat: ouvertesAbsentes ? 'ouverte' : 'fermee', methode: 'recapitulatif' };
-    } else if (ouvertesAbsentes !== 0) {
-      // le bulletin se contredit : on garde les coches, plus explicites que le récapitulatif
-      avertissements.push(`Récapitulatif : ${annonce} ${type} annoncée(s), ${cochees} cochée(s)`);
-    }
-    if (Number(lu[3]) !== compteurs.pistes[COULEURS[i]]) {
-      avertissements.push(`Récapitulatif : ${lu[3]} piste(s) ${COULEURS[i]}(s) annoncée(s), ${compteurs.pistes[COULEURS[i]]} cochée(s)`);
-    }
+    const lu = lire(recap + i, (t) => {
+      if (t.split(' ')[0].toUpperCase() !== type) return null;
+      const brut = t.split(' ').slice(1).join(' ');
+      if (/^\d{1,2} \d{1,2}$/.test(brut)) return brut.split(' ').map(Number);
+      for (const seuil of [120, 100, 145]) {
+        chiffres[seuil] ??= lireTextes(image, extraits.slice(recap).map((cases) => cases.slice(1)), seuil, ['-c', 'tessedit_char_whitelist=0123456789']);
+        const n = chiffres[seuil][i];
+        if (/^\d{1,2} \d{1,2}$/.test(n)) return n.split(' ').map(Number);
+      }
+    }, `Récapitulatif illisible (${type})`);
+    annonces[type] = lu[0];
+    if (lu[1] !== compteurs.pistes[COULEURS[i]]) throw new Error(`Compteurs incohérents avec les coches (${type} / ${COULEURS[i]})`);
   }
 
-  // risque d'avalanche : jamais bloquant
-  const ra = textes[2].match(/([1-5])\s*[/l|]\s*5/);
+  // Si les deux colonnes se contredisent, ne pas annoncer l'ouverture
+  // d'une remontée absente sur la seule foi d'un sous-total.
+  const rm = compteurs.remontees;
+  const transfert = absents.some((r) => r.id === 'rm-tcd4-pelevos') &&
+    annonces.TCD === rm.TCD + 1 && annonces.TK === rm.TK - 1;
+  for (const type of TYPES_RM) {
+    if (transfert && (type === 'TCD' || type === 'TK')) continue;
+    const diff = annonces[type] - rm[type];
+    const manquantes = absents.filter((r) => r.type === type);
+    if (diff !== 0 && diff !== manquantes.length) throw new Error('Compteurs incohérents avec les coches des remontées');
+    for (const item of manquantes) remontees[item.id] = { etat: diff ? 'ouverte' : 'fermee', methode: 'recapitulatif' };
+  }
+  if (transfert) avertissements.push('Répartition TK/TCD différente du récapitulatif, total vérifié.');
+  // Le dénominateur fixe « /5 » est parfois lu « /S » sur une page PDF.
+  const ra = passes[120][2].match(/^([1-5])\s*[/l|]\s*[5S]\b/i);
   const avalanche = ra ? { niveau: +ra[1], libelle: RISQUES[+ra[1]] } : null;
-  if (!avalanche) avertissements.push(`Risque d'avalanche illisible : ${textes[2] || '(vide)'}`);
+  if (!avalanche) avertissements.push(`Risque d'avalanche illisible : ${passes[120][2] || '(vide)'}`);
 
   const [bas, haut] = neige.slice(1).map(Number);
   const compter = (items) => Object.values(items).filter((i) => i.etat === 'ouverte').length;

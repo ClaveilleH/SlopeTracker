@@ -27,7 +27,7 @@ code=${PIPESTATUS[0]}
 if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
   case "$code" in
     2) why="bulletin pas à jour" ;;
-    3) why="états inconnus" ;;
+    3) why="bulletin incomplet ou incohérent" ;;
     4) why="date du bulletin illisible : mise en page changée ?" ;;
     *) why="erreur technique" ;;
   esac
@@ -43,7 +43,7 @@ $detail}" >>"$LOG" 2>&1 || echo "Échec de l'alerte" >>"$LOG" ;;
 fi
 rm -f "$SORTIE"
 
-if [ "$code" -eq 0 ] && [ -n "${AURON_DISCORD_WEBHOOK:-}" ]; then
+if [ "$code" -eq 0 ] && [ "$#" -eq 0 ] && [ -n "${AURON_DISCORD_WEBHOOK:-}" ]; then
   node discord.mjs >>"$LOG" 2>&1
   dcode=$?
   if [ "$dcode" -ne 0 ]; then

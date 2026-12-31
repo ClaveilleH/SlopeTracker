@@ -52,7 +52,7 @@ test('envoi multipart : payload_json, fichier, mention du rôle, anti-doublon, -
   const payload = JSON.parse(form.get('payload_json'));
   assert.ok(payload.content.startsWith(`<@&${ROLE}> `));
   assert.match(payload.content, /samedi 12 décembre 2026/);
-  assert.match(payload.content, /13\/\d+ pistes, 8\/\d+ remontées ouvertes, neige 40–50 cm/);
+  assert.match(payload.content, /13\/45 pistes, 8\/18 remontées ouvertes, neige 40–50 cm/);
   assert.match(payload.content, /Secteur fermé : Lieuson/);
   assert.deepEqual(payload.allowed_mentions.roles, [ROLE]);
   assert.deepEqual(payload.allowed_mentions.parse, []);

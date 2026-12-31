@@ -1,204 +1,250 @@
-// Placement des noms de pistes / remontées le long des tracés (SVG <textPath>).
-// Module partagé : chargé par le site (window.AuronLabels) et injecté dans la page de rendu de l'image du jour.
-// Aucune dépendance DOM : la mesure du texte est fournie par l'appelant (measure).
+// Géométrie commune à la carte interactive et à l'image du jour, en unités du plan.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.AuronLabels = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const STEP = 3; // pas de rééchantillonnage du tracé lissé (unités du plan)
   const ORDRE = ['piste-ouverte', 'rm-ouverte', 'piste-fermee', 'rm-fermee'];
 
-  function chaikin(q, n) {
-    for (let k = 0; k < n; k++) {
-      const o = [q[0]];
-      for (let i = 1; i < q.length; i++) {
-        const a = q[i - 1], b = q[i];
-        o.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+  // Rectangle orienté autour de (x, y), de demi-longueur a et demi-hauteur b.
+  // Les traits sont des rectangles prolongés à chaque bout pour couvrir les jonctions.
+  function boite(x, y, ux, uy, a, b) {
+    return { x, y, ux, uy, a, b,
+      rx: a * Math.abs(ux) + b * Math.abs(uy), ry: b * Math.abs(ux) + a * Math.abs(uy) };
+  }
+
+  // Deux rectangles sont disjoints si leurs projections sur l'un des quatre
+  // axes ne se croisent pas. Une simple boîte horizontale écarterait à tort
+  // deux libellés parallèles dans une pente.
+  function heurte(p, q) {
+    const dx = p.x - q.x, dy = p.y - q.y;
+    if (Math.abs(dx) >= p.rx + q.rx || Math.abs(dy) >= p.ry + q.ry) return false;
+    const c = Math.abs(p.ux * q.ux + p.uy * q.uy), s = Math.abs(p.ux * q.uy - p.uy * q.ux);
+    return Math.abs(dx * p.ux + dy * p.uy) < p.a + c * q.a + s * q.b &&
+      Math.abs(dx * p.uy - dy * p.ux) < p.b + s * q.a + c * q.b &&
+      Math.abs(dx * q.ux + dy * q.uy) < q.a + c * p.a + s * p.b &&
+      Math.abs(dx * q.uy - dy * q.ux) < q.b + s * p.a + c * p.b;
+  }
+
+  // Ne comparer un candidat qu'aux obstacles des cases qu'il traverse.
+  function grille(pas, largeur, hauteur) {
+    const cases = new Map();
+    function parcourir(b, ajouter) {
+      const x0 = Math.floor((b.x - b.rx) / pas), x1 = Math.floor((b.x + b.rx) / pas);
+      const y0 = Math.floor((b.y - b.ry) / pas), y1 = Math.floor((b.y + b.ry) / pas);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const cle = x + ',' + y;
+        const liste = cases.get(cle);
+        if (ajouter) {
+          if (liste) liste.push(b); else cases.set(cle, [b]);
+        } else if (liste) {
+          for (const q of liste) if (heurte(b, q)) return false;
+        }
       }
-      o.push(q[q.length - 1]);
-      q = o;
+      return true;
     }
-    return q;
-  }
-
-  /** Lisse la polyline puis la rééchantillonne à pas constant. */
-  function preparer(points) {
-    if (!points || points.length < 2) return null;
-    const q = chaikin(points.map((p) => [p[0], p[1]]), 3);
-    const P = [q[0]];
-    let need = STEP;
-    for (let i = 1; i < q.length; i++) {
-      const a = q[i - 1], b = q[i];
-      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
-      let pos = 0;
-      while (d - pos >= need && d > 0) { pos += need; P.push([a[0] + dx * pos / d, a[1] + dy * pos / d]); need = STEP; }
-      need -= d - pos;
-    }
-    return P.length > 2 ? { P, len: (P.length - 1) * STEP } : null;
-  }
-
-  /** Fenêtres candidates de longueur L, triées de la plus rectiligne à la moins bonne (diversifiées). */
-  function fenetres(pr, L, fs) {
-    const P = pr.P, n = Math.round(L / STEP);
-    if (n + 1 > P.length) return [];
-    const stride = Math.max(1, Math.round(n / 12)), mid = (P.length - 1) / 2, out = [];
-    for (let i = 0; i + n < P.length; i += stride) {
-      const j = i + n;
-      const cx = P[j][0] - P[i][0], cy = P[j][1] - P[i][1], cl = Math.hypot(cx, cy);
-      if (cl < 0.6 * L) continue;
-      let turn = 0, ok = true, h0 = null;
-      for (let m = 0; m < 6; m++) {
-        const a = P[i + Math.round(n * m / 6)], b = P[i + Math.round(n * (m + 1) / 6)];
-        const sx = b[0] - a[0], sy = b[1] - a[1], sl = Math.hypot(sx, sy) || 1;
-        if ((sx * cx + sy * cy) / (sl * cl) < 0.3) { ok = false; break; }
-        const h = Math.atan2(sy, sx);
-        if (h0 !== null) { let d = h - h0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; turn += Math.abs(d); if (fs && Math.abs(d) > 0.02 && sl / Math.abs(d) < 1.5 * fs) ok = false; }
-        h0 = h;
-      }
-      if (!ok || turn > 0.61) continue; // courbure max ~35° cumulés, rayon local >= 1,5 x taille
-      const ang = Math.atan2(Math.abs(cy), Math.abs(cx));
-      out.push({ i, j, score: turn + 0.6 * ang / (Math.PI / 2) + 0.2 * Math.abs((i + j) / 2 - mid) / P.length });
-    }
-    out.sort((a, b) => a.score - b.score);
-    const gardes = [];
-    for (const c of out) {
-      if (gardes.every((g) => Math.abs(g.i - c.i) * STEP >= 0.3 * L)) gardes.push(c);
-      if (gardes.length >= 14) break;
-    }
-    return gardes;
-  }
-
-  /** Points de la fenêtre, orientés pour une lecture de gauche à droite. */
-  function fenetrePoints(P, c) {
-    const w = P.slice(c.i, c.j + 1);
-    if (w[w.length - 1][0] < w[0][0]) w.reverse();
-    return w;
-  }
-
-  /** Cercles couvrant le texte posé sur la fenêtre (décalé au-dessus du trait). */
-  function cercles(w, fs, off) {
-    const r = fs * 0.5, k = Math.max(1, Math.round(r * 1.1 / STEP)), res = [];
-    for (let m = 0; m < w.length; m += k) {
-      const a = w[Math.max(0, m - k)], b = w[Math.min(w.length - 1, m + k)];
-      const tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-      const h = off + fs * 0.32;
-      res.push({ x: w[m][0] + ty / tl * h, y: w[m][1] - tx / tl * h, r });
-    }
-    return res;
-  }
-
-  /** Obstacles = textes déjà présents sur la carte (secteurs, lieux, sommets), en cercles. */
-  function obstaclesTexte(libelles, taille) {
-    const res = [];
-    for (const l of libelles || []) {
-      const fs = taille(l.type);
-      if (!fs) continue;
-      const w = l.texte.length * fs * (l.type === 'secteur' ? 0.85 : 0.6), r = fs * 0.55;
-      const rows = [l.alt ? l.y - 4 - fs * 0.3 : l.y - fs * 0.3];
-      if (l.alt) rows.push(l.y - 4 + fs * 0.85);
-      for (const y of rows) for (let x = l.x - w / 2 + r; x <= l.x + w / 2 - r + 0.01; x += r * 1.6) res.push({ x, y, r });
-      if (w < 2 * r) res.push({ x: l.x, y: rows[0], r });
-    }
-    return res;
-  }
-
-  const heurte = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.r + b.r) * 0.92;
-
-  /** Texte droit (non courbé) : fenêtre la moins courbée, angle dans [-90°, 90°], décalage perpendiculaire. */
-  function droit(pr, Lw, L, fs, off, places, trOuv, id) {
-    const P = pr.P, n = Math.min(P.length - 1, Math.max(2, Math.round(Lw / STEP)));
-    const stride = Math.max(1, Math.round(n / 8)), cands = [];
-    for (let i = 0; i + n < P.length; i += stride) {
-      const j = i + n, cx = P[j][0] - P[i][0], cy = P[j][1] - P[i][1];
-      let turn = 0, h0 = null;
-      for (let m = 0; m < 6; m++) {
-        const a = P[i + Math.round(n * m / 6)], b = P[i + Math.round(n * (m + 1) / 6)];
-        const h = Math.atan2(b[1] - a[1], b[0] - a[0]);
-        if (h0 !== null) { let d = h - h0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; turn += Math.abs(d); }
-        h0 = h;
-      }
-      let ang = Math.atan2(cy, cx);
-      if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
-      cands.push({ i, j, turn, ang, mx: (P[i][0] + P[j][0]) / 2, my: (P[i][1] + P[j][1]) / 2 });
-    }
-    cands.sort((a, b) => a.turn - b.turn);
-    const r = fs * 0.5, h = off + fs * 0.45;
-    const mk = (c, d) => {
-      const nx = Math.sin(c.ang), ny = -Math.cos(c.ang), x = c.mx + nx * d, y = c.my + ny * d, cs = [];
-      for (let t = -L / 2 + r; t <= L / 2 - r + 0.01; t += r * 1.1) cs.push({ x: x + Math.cos(c.ang) * t, y: y + Math.sin(c.ang) * t, r });
-      if (!cs.length) cs.push({ x, y, r });
-      return { x, y, angle: c.ang * 180 / Math.PI, cs };
+    return {
+      ajouter: (b) => parcourir(b, true),
+      libre: (b) => (!largeur || (b.x >= b.rx && b.x + b.rx <= largeur)) &&
+        (!hauteur || (b.y >= b.ry && b.y + b.ry <= hauteur)) && parcourir(b, false),
     };
-    // Tous les candidats sont évalués : une collision coûte cher mais n'élimine pas (dernier recours = le moins mauvais).
-    let best = null;
-    for (const c of cands.slice(0, 16)) {
-      for (const d of [h, -h, 1.8 * h, -1.8 * h, 2.6 * h, -2.6 * h, 3.6 * h, -3.6 * h]) {
-        const o = mk(c, d);
-        let coll = 0, hits = 0, own = 0;
-        for (const a of o.cs) {
-          if (places.some((b) => heurte(a, b))) coll++;
-          for (const t of trOuv) if (Math.hypot(a.x - t.x, a.y - t.y) < a.r * 0.9) { if (t.id !== id) hits++; else own++; }
-        }
-        const cost = c.turn + 0.15 * hits + 0.06 * own + 1.5 * coll + 0.25 * Math.abs(d) / h;
-        if (!best || cost < best.cost) best = Object.assign(o, { cost });
-      }
-    }
-    return best; // dernier recours : placé quand même (le moins mauvais)
   }
 
-  /**
-   * items : [{id, group, points, text, couleur}] ; group ∈ ORDRE
-   * opts  : {fs:{group:taille}, off:{group:décalage}, measure(text, group, fs)->largeur, obstacles:[cercles]}
-   * Les groupes sont placés dans l'ordre ORDRE (ouvertes d'abord) ; sans place, le libellé est omis.
-   * Retourne [{id, group, text, d, fs, off, couleur}].
-   */
-  function placer(items, opts) {
-    const prep = new Map();
-    for (const it of items) { const p = preparer(it.points); if (p) prep.set(it.id, p); }
-    const trOuv = [];
-    for (const it of items) {
-      if (it.group.endsWith('ouverte') && prep.has(it.id)) {
-        const P = prep.get(it.id).P;
-        for (let k = 0; k < P.length; k += 4) trOuv.push({ x: P[k][0], y: P[k][1], id: it.id });
+  // Conserver les segments réels, même pour les pistes dont le nom est masqué.
+  function preparer(points, rayon, espace) {
+    const distances = [0];
+    let len = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i - 1], dx = points[i][0] - x, dy = points[i][1] - y;
+      const d = Math.hypot(dx, dy);
+      if (d) espace.ajouter(boite(x + dx / 2, y + dy / 2, dx / d, dy / d, d / 2 + rayon, rayon));
+      len += d;
+      distances.push(len);
+    }
+    function point(s) {
+      let i = 1;
+      while (i < points.length - 1 && distances[i] < s) i++;
+      const t = (s - distances[i - 1]) / (distances[i] - distances[i - 1] || 1);
+      const [x, y] = points[i - 1];
+      return [x + t * (points[i][0] - x), y + t * (points[i][1] - y)];
+    }
+    return { points, distances, len, point };
+  }
+
+  // Réserver la largeur mesurée, une marge pour le rendu SVG et le halo blanc.
+  function dimensions(largeur, fs) {
+    return { largeur, fs, a: largeur * 0.52 + fs * 0.22, b: fs * 0.72 };
+  }
+
+  // Le mot reste d'un seul tenant, parallèle à une portion peu courbée.
+  // Essayer les deux côtés, en tenant compte de la courbure sous le mot.
+  function chercher(traces, taille, rayon, espace, portion = 1) {
+    const { largeur, fs, a, b } = taille;
+    let best = null;
+    for (const tr of traces) {
+      const span = Math.min(tr.len, largeur * portion);
+      const reste = tr.len - span;
+      const n = Math.min(40, 2 * Math.ceil(reste / (2 * fs)));
+      for (let i = 0; i <= n; i++) {
+        const debut = n ? reste * i / n : 0, fin = debut + span;
+        const [x, y] = tr.point(debut), [x2, y2] = tr.point(fin);
+        const dx = x2 - x, dy = y2 - y, d = Math.hypot(dx, dy);
+        if (d < span * 0.78) continue;
+        const sens = dx < 0 ? -1 : 1;
+        const ux = sens * dx / d, uy = sens * dy / d;
+        const mx = x + dx / 2, my = y + dy / 2;
+        let bas = 0, haut = 0;
+        for (let j = 1; j < tr.points.length && tr.distances[j] < fin; j++) {
+          if (tr.distances[j] <= debut) continue;
+          const p = tr.points[j], h = (p[0] - x) * uy - (p[1] - y) * ux;
+          bas = Math.min(bas, h);
+          haut = Math.max(haut, h);
+        }
+        // Favoriser les portions droites, peu inclinées et proches du milieu.
+        const score = (haut - bas) / fs + 0.3 * Math.abs(uy) + 0.45 * Math.abs((debut + fin) / tr.len - 1);
+        if (best && score >= best.score) continue;
+        for (const cote of [1, -1]) {
+          const courbe = cote === 1 ? haut : -bas;
+          for (const marge of [0.06, 0.42, 0.8]) {
+            const cout = score + courbe / fs + marge;
+            if (best && cout >= best.score) break;
+            const h = cote * (rayon + b + courbe + marge * fs);
+            const boiteNom = boite(mx + h * uy, my - h * ux, ux, uy, a, b);
+            if (!espace.libre(boiteNom)) continue;
+            best = { boite: boiteNom, score: cout, angle: Math.atan2(uy, ux) * 180 / Math.PI };
+            break;
+          }
+        }
       }
     }
-    const places = (opts.obstacles || []).slice(), res = [];
-    for (const g of ORDRE) {
-      const lot = items.filter((i) => i.group === g && prep.has(i.id)).sort((a, b) => prep.get(b.id).len - prep.get(a.id).len);
-      const fs = opts.fs[g], off = opts.off[g];
-      for (const it of lot) {
-        const pr = prep.get(it.id);
-        const L = opts.measure(it.text, g, fs) * 1.06 + fs * 0.3;
-        const ouv = g === 'piste-ouverte';
-        // Une piste ouverte n'est jamais écartée pour sa longueur : le repli ci-dessous la nomme quand même.
-        if (L > pr.len && !ouv) continue;
-        let best = null;
-        for (const c of L > pr.len ? [] : fenetres(pr, L, fs)) {
-          const w = fenetrePoints(pr.P, c), cs = cercles(w, fs, off);
-          if (cs.some((a) => places.some((b) => heurte(a, b)))) continue;
-          let hits = 0;
-          for (const a of cs) for (const t of trOuv) if (t.id !== it.id && Math.hypot(a.x - t.x, a.y - t.y) < a.r * 0.9) hits++;
-          const cost = c.score + 0.04 * hits;
-          if (!best || cost < best.cost) best = { cost, w, cs };
+    return best;
+  }
+
+  // Aux carrefours, un nom horizontal peut tenir à côté du départ ou de
+  // l'arrivée, là où le tracé est trop court ou trop sinueux pour le porter.
+  function aCote(traces, taille, rayon, espace) {
+    const { fs, a, b } = taille;
+    for (const marge of [0.1, 0.55, 1]) {
+      const d = rayon + marge * fs;
+      for (const decalage of [0, 0.5, -0.5, 1, -1]) {
+        for (const tr of traces) {
+          for (const [x, y] of tr.points) {
+            for (const sens of [-1, 1]) {
+              const r = boite(x + decalage * a, y + sens * (b + d), 1, 0, a, b);
+              if (espace.libre(r)) return { boite: r, angle: 0 };
+              if (decalage === 0) {
+                const c = boite(x + sens * (a + d), y, 1, 0, a, b);
+                if (espace.libre(c)) return { boite: c, angle: 0 };
+              }
+            }
+          }
         }
-        if (!best && g === 'piste-ouverte') {
-          // Repli : une piste ouverte a toujours son nom, en texte droit à côté du tracé.
-          // Nom beaucoup plus long que le tracé : taille réduite (jusqu'à 70 %) pour qu'il dépasse peu.
-          const k = L > 1.3 * pr.len ? Math.max(0.7, 1.3 * pr.len / L) : 1, fr = fs * k, orr = off * k, Lr = L * k;
-          const dr = droit(pr, Math.min(Lr, pr.len), Lr, fr, orr, places, trOuv, it.id);
-          places.push(...dr.cs);
-          res.push({ id: it.id, group: g, text: it.text, fs: fr, off: orr, couleur: it.couleur, droit: true, x: dr.x, y: dr.y, angle: dr.angle });
-          continue;
-        }
-        if (!best) continue;
-        places.push(...best.cs);
-        res.push({ id: it.id, group: g, text: it.text, fs, off, couleur: it.couleur,
-          d: 'M' + best.w.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') });
       }
+    }
+    return null;
+  }
+
+  // Garder les repères près de leur ancre, avec de la place pour l'altitude.
+  const DECALAGES = [[0, 0], [0, -1], [0, 1], [0, -2], [0, 2], [-2, 0], [2, 0],
+    [-2, -2], [2, -2], [-2, 2], [2, 2], [0, -3]];
+  function reperes(opts, espace, res) {
+    for (const l of opts.libelles || []) {
+      const fs = opts.fs[l.type];
+      if (!fs) continue;
+      const w = Math.max(opts.measure(l.texte, l.type, fs), l.alt ? opts.measure(l.alt, 'alt', fs * 0.9) : 0);
+      for (const [dx, dy] of DECALAGES) {
+        const x = l.x + dx * fs;
+        const y = l.y - (l.alt ? 4 : 0) + dy * fs;
+        const b = boite(x, y + (l.alt ? 0.2 : -0.32) * fs, 1, 0, w * 0.52 + fs * 0.2, fs * (l.alt ? 1.26 : 0.73));
+        if (!espace.libre(b)) continue;
+        espace.ajouter(b);
+        res.push({ ...l, x, y, fs });
+        break;
+      }
+    }
+  }
+
+  /** Un élément sans texte réserve son tracé. Toutes les mesures sont en unités du plan. */
+  function placer(items, opts) {
+    const espace = grille(Math.max(1, ...Object.values(opts.fs)) * 5, opts.largeur, opts.hauteur);
+    const candidats = [], res = [];
+    for (const it of items) {
+      const g = it.group, fs = opts.fs[g];
+      const rayon = it.rayon ?? fs * (g.endsWith('fermee') ? 0.1 : 0.3);
+      const traces = (it.segments || [it.points]).filter(Boolean)
+        .map((p) => preparer(p, rayon, espace)).filter((tr) => tr.len > 0);
+      if (!it.text || !fs || !traces.length) continue;
+      const longueur = Math.max(...traces.map((tr) => tr.len));
+      const largeur = opts.measure(it.text, g, fs);
+      if (largeur > longueur && (g !== 'piste-ouverte' || (opts.compact && longueur < largeur * 0.8))) continue;
+      candidats.push({ it, traces, rayon, fs, largeur, place: longueur / largeur });
+    }
+    reperes(opts, espace, res);
+    // À priorité égale, réserver d'abord les rares emplacements des pistes courtes.
+    candidats.sort((a, b) => ORDRE.indexOf(a.it.group) - ORDRE.indexOf(b.it.group) || a.place - b.place);
+    for (const c of candidats) {
+      const { it, traces, rayon } = c;
+      let fs = c.fs;
+      let choix = chercher(traces, dimensions(c.largeur, fs), rayon, espace);
+      if (!choix && it.group === 'piste-ouverte') {
+        // Réduire légèrement la police avant d'autoriser un dépassement aux extrémités.
+        fs *= 0.9;
+        const petite = dimensions(opts.measure(it.text, it.group, fs), fs);
+        choix = chercher(traces, petite, rayon, espace) ||
+          chercher(traces, petite, rayon, espace, 0.65) || aCote(traces, petite, rayon, espace);
+      }
+      // Si aucune position ne convient, attendre le prochain palier de zoom.
+      if (!choix) continue;
+      espace.ajouter(choix.boite);
+      res.push({ id: it.id, group: it.group, text: it.text, couleur: it.couleur, fs,
+        droit: true, x: choix.boite.x, y: choix.boite.y, angle: choix.angle });
     }
     return res;
   }
 
-  return { placer, preparer, fenetres, obstaclesTexte, ORDRE };
+  const POIDS = { 'piste-ouverte': '700', 'piste-fermee': '500', 'rm-ouverte': 'small-caps 600',
+    'rm-fermee': 'small-caps 600', secteur: '800', sommet: '600', lieu: '700', alt: '400' };
+
+  /** Même police et même ligne de base pour la mesure, le site et l'export PNG. */
+  function dessiner(g, items, opts) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    function measure(texte, groupe, fs) {
+      ctx.font = POIDS[groupe] + ' ' + fs + 'px ' + opts.font;
+      const espacement = groupe.startsWith('rm') ? 0.06 : groupe === 'secteur' ? (opts.loin ? 0.03 : 0.12) : 0;
+      return ctx.measureText(texte).width + texte.length * fs * espacement;
+    }
+    function mk(nom, attrs) {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', nom);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    }
+    const halos = mk('g'), textes = mk('g');
+    for (const r of placer(items, { ...opts, measure })) {
+      if (r.type) {
+        const t = mk('text', { class: 'lib lib-' + r.type, x: r.x, y: r.y, style: 'font-size:' + r.fs + 'px' });
+        t.textContent = r.texte;
+        if (r.alt) {
+          const alt = mk('tspan', { class: 'alt', x: r.x, dy: '1.15em' });
+          alt.textContent = r.alt;
+          t.append(alt);
+        }
+        textes.append(t);
+        continue;
+      }
+      // Un bloc tourné évite les lettres comprimées ou tronquées par un textPath.
+      const t = mk('text', {
+        class: 'np np-' + r.group + ' np-' + r.couleur, 'data-id': r.id,
+        transform: 'translate(' + r.x + ' ' + r.y + ') rotate(' + r.angle + ')',
+        y: r.fs * 0.32, style: 'font-size:' + r.fs + 'px;stroke-width:' + r.fs * 0.32 + 'px',
+      });
+      t.textContent = r.text;
+      const halo = t.cloneNode(true);
+      halo.classList.add('np-halo');
+      halos.append(halo);
+      textes.append(t);
+    }
+    g.replaceChildren(halos, textes);
+  }
+
+  return { placer, dessiner };
 });

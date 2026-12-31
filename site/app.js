@@ -4,9 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const isola = params.get("station") === "isola-2000";
-  // dimensions du plan officiel de chaque station (coordonnées des tracés en pixels de ce plan)
-  const W = isola ? 2560 : 2048, H = isola ? 1358 : 1448;
-  const apercuHorsSaison = params.get("hors-saison") === "1";
+  const demo = params.get("demo") === "1";
+  const W = 2048, H = isola ? 1087 : 1448;
   const station = isola ? "isola-2000" : "auron";
   const nomStation = isola ? "Isola 2000" : "Auron";
   const donnees = isola ? "data/isola-2000/" : "data/";
@@ -26,22 +25,14 @@
   };
   const ETATS = { ouverte: "Ouverte", fermee: "Fermée", inconnu: "État inconnu" };
 
-  const S = { libelles: [], nomsPistes: {}, cleLib: "", contexte: [], planOfficiel: false, ref: null, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
+  const S = { libelles: [], nomsPistes: {}, cleLib: "", recherche: "", type: "tout", planOfficiel: false, ref: null, bulletin: null, items: [], byId: {}, ouvertesSeulement: false, sel: null };
   const view = { k: 1, x: 0, y: 0, fit: 1 };
 
   const getJSON = async (url) => {
-    const r = await fetch(url, { cache: "no-store" });
+    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout?.(12000) });
     if (!r.ok) throw new Error(url + " : HTTP " + r.status);
     return r.json();
   };
-
-  async function chargerBulletin() {
-    try { return { b: await getJSON(donnees + "bulletin.json"), exemple: false }; }
-    catch (e) {
-      try { return { b: await getJSON(donnees + "bulletin.exemple.json"), exemple: true }; }
-      catch (e2) { return { b: null, exemple: false }; }
-    }
-  }
 
   function heureParis() {
     const h = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "numeric", hourCycle: "h23" }).formatToParts(new Date()).find((p) => p.type === "hour");
@@ -51,7 +42,7 @@
   // les stations publient le bulletin du lendemain en fin d'après-midi : normal à partir de 17h
   const HEURE_BULLETIN_LENDEMAIN = 17;
   function aujourdhuiParis() {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   }
   // ---------- hors saison ----------
   const SITES = { auron: "https://hiver.auron.com/", "isola-2000": "https://isola2000.com/" };
@@ -111,52 +102,77 @@
   // ---------- données ----------
   function construire(ref, tr, b) {
     const segments = {};
-    for (const t of (tr.traces || tr)) segments[t.id] = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
-    S.contexte = tr.contexte || [];
+    // Les deux éditions du plan d'Isola ont leurs propres repères.
+    const sx = W / tr.width, sy = H / tr.height;
+    for (const t of tr.traces || tr) {
+      const lignes = (t.segments || [t.points || []]).filter((p) => p.length >= 2);
+      segments[t.id] = sx === 1 && sy === 1 ? lignes :
+        lignes.map((ligne) => ligne.map(([x, y]) => [x * sx, y * sy]));
+    }
     S.items = [];
     const etat = (kind, id) => {
       const e = b && b[kind] && b[kind][id];
       return e || { etat: "inconnu" };
     };
-    for (const p of ref.pistes) S.items.push({ ...p, kind: "piste", segments: segments[p.id] || [], ...etatDe(etat("pistes", p.id)) });
+    for (const p of ref.pistes) S.items.push({ ...p, kind: p.type === "piste" ? "piste" : "autre", segments: segments[p.id] || [], ...etatDe(etat("pistes", p.id)) });
     for (const r of ref.remontees) S.items.push({ ...r, kind: "rm", couleur: null, segments: segments[r.id] || [], ...etatDe(etat("remontees", r.id)) });
+    for (const it of S.items) {
+      it.libelle = S.nomsPistes[it.id] || titre(it.nom);
+      it.recherche = [it.libelle, it.nom, it.secteur, it.couleur || it.type].map(normaliser);
+    }
     S.byId = Object.fromEntries(S.items.map((i) => [i.id, i]));
   }
   const etatDe = (e) => ({ etat: e.etat || "inconnu", horaires: e.horaires || "" });
 
-  // ---------- en-tête ----------
-  function entete(b, exemple) {
-    const alerte = $("alerte");
-    const msgs = [];
-    if (!b) {
-      $("date-bulletin").textContent = "Bulletin indisponible";
-      msgs.push("Impossible de charger le bulletin d'ouverture. Les états ne sont pas connus.");
-      alerte.classList.add("erreur");
-    } else {
-      const jour = aujourdhuiParis();
-      const date = b.date_bulletin && fmtDate(b.date_bulletin);
-      const deDemain = b.date_bulletin === lendemain(jour) && heureParis() >= HEURE_BULLETIN_LENDEMAIN;
-      $("date-bulletin").textContent = deDemain
-        ? (isola ? "Bulletin prévisionnel de demain, " : "Bulletin de demain, ") + date
-        : (isola ? "Bulletin prévisionnel du " : "Bulletin du ") + (date || b.libelle_date || "jour inconnu");
-      if (!date) msgs.push("La date du bulletin est inconnue.");
-      else if (b.date_bulletin < jour) msgs.push("Bulletin périmé, daté du " + date + ". Vérifiez les ouvertures sur le site officiel.");
-      else if (b.date_bulletin > jour && !deDemain) msgs.push("Ce bulletin concerne le " + date + ". Vérifiez les ouvertures du jour sur le site officiel.");
-      if (exemple || b.exemple) msgs.push("Données d’exemple.");
-    }
-    alerte.hidden = !msgs.length;
-    alerte.innerHTML = "";
-    msgs.forEach((m) => { const p = document.createElement("div"); p.textContent = m; alerte.appendChild(p); });
+  const normaliser = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const visible = (it) => (!S.ouvertesSeulement || it.etat === "ouverte") &&
+    (S.type === "tout" || S.type === it.kind) && it.recherche.some((s) => s.includes(S.recherche));
 
-    const p = S.items.filter((i) => i.kind === "piste"), r = S.items.filter((i) => i.kind === "rm");
-    const ok = (a) => a.filter((i) => i.etat === "ouverte").length;
-    $("c-pistes").textContent = b ? ok(p) + " / " + p.length : "–";
-    $("c-rm").textContent = b ? ok(r) + " / " + r.length : "–";
-    const n = b && b.neige;
+  function entete({ b, exemple, sauvegarde, prevision }) {
+    const jour = aujourdhuiParis();
+    $("date-bulletin").textContent = b ? (prevision ? "Demain, " : "") + fmtDate(b.date_bulletin) : "Bulletin indisponible";
+    const ancien = b && !prevision && b.date_bulletin !== jour;
+    let message = "";
+    if (!b) message = "Ouvertures non confirmées. La carte se mettra à jour dès réception du bulletin.";
+    else if (exemple) message = "Mode démo. Les ouvertures affichées sont un exemple.";
+    else if (ancien) message = "Bulletin périmé. Les ouvertures du jour ne sont pas confirmées.";
+    else if (sauvegarde) message = "Dernier bulletin enregistré sur cet appareil.";
+    $("alerte").hidden = !message;
+    $("message").textContent = message;
+    const image = $("image-jour");
+    image.hidden = true;
+    // La page principale de la station peut déjà contenir les prévisions du lendemain.
+    // Conserver cette page pour la vérification, et lier le document exact s'il existe.
+    const source = (url) => { $("source").href = $("officiel").href = url; };
+    source($("verifier").href);
+    if (isola && b && !exemple && !ancien &&
+        /^https:\/\/isola2000\.com\/wp-content\/uploads\/.+\.(?:jpe?g|png|pdf)(?:[?#].*)?$/i.test(b.source?.image)) {
+      source(b.source.image);
+    }
+    if (!isola && b && !exemple && !ancien && !sauvegarde) {
+      const documentJour = donnees + "archive/" + b.date_bulletin + ".png";
+      fetch(documentJour, { method: "HEAD" }).then((r) => {
+        if (S.bulletin === b && r.ok) source(documentJour);
+      }).catch(() => {});
+      // Le rendu est facultatif. Éviter un lien cassé ou l'image de la veille.
+      image.href = donnees + "archive/" + b.date_bulletin + "-carte.png";
+      fetch(image.href, { method: "HEAD" }).then((r) => {
+        if (S.bulletin === b && r.ok) image.hidden = false;
+      }).catch(() => {});
+    }
+    $("legende-inconnue").hidden = !S.items.some((i) => i.etat === "inconnu");
+
+    for (const [id, kind] of [["c-pistes", "piste"], ["c-rm", "rm"]]) {
+      const liste = S.items.filter((i) => i.kind === kind);
+      const total = document.createElement("span");
+      total.textContent = " / " + liste.length;
+      $(id).replaceChildren(b ? String(liste.filter((i) => i.etat === "ouverte").length) : "–", total);
+    }
+    const n = b?.neige;
     $("c-neige").textContent = n ? (n.min_cm === n.max_cm ? n.min_cm : n.min_cm + "–" + n.max_cm) + " cm" : "–";
-    afficherForfait(b && b.tarifs);
-    afficherAvalanche(b && b.avalanche);
-    afficherParCouleur(b ? p : null);
+    afficherForfait(b?.tarifs);
+    afficherAvalanche(b?.avalanche);
+    afficherParCouleur(b ? S.items.filter((i) => i.kind === "piste") : null);
   }
 
   // Pistes ouvertes par couleur : « 16/17 bleues »…
@@ -169,9 +185,12 @@
       const de = pistes.filter((i) => i.couleur === c);
       if (!de.length) return;
       const li = document.createElement("li");
-      const i = document.createElement("i"); i.className = "pastille " + c;
+      const i = document.createElement("i"); i.className = "dot " + c;
       const b = document.createElement("b"); b.textContent = de.filter((x) => x.etat === "ouverte").length;
-      li.append(i, b, "/" + de.length + " " + nom);
+      li.title = nom;
+      const couleur = document.createElement("span");
+      couleur.textContent = " " + nom;
+      li.append(i, b, "/" + de.length, couleur);
       ul.appendChild(li);
     });
   }
@@ -212,19 +231,15 @@
   function dessiner() {
     const svg = $("svg");
     svg.innerHTML = "";
-    const gC = mk("g", { class: "contexte" });
-    const gF = mk("g"), gL = mk("g", { id: "libelles", class: "libelles" }), gP = mk("g"), gR = mk("g"), gH = mk("g");
+    const gF = mk("g"), gP = mk("g"), gR = mk("g");
     const gN = mk("g", { id: "noms-pistes", class: "noms-pistes" });
-    svg.append(gC, gF, gL, gP, gR, gN, gH);
-    for (const it of S.contexte) gC.append(mk("path", { d: chemin(it.points), class: it.type }));
-    dessinerLibelles(gL);
+    svg.append(gF, gP, gR, gN);
     S.cleLib = "";
-    const vis = (i) => !S.ouvertesSeulement || i.etat === "ouverte";
     const ordre = (a, b) => rang(a) - rang(b);
     function rang(i) { return i.etat === "ouverte" ? 2 : i.etat === "inconnu" ? 1 : 0; }
     // fermées/inconnues d'abord (dessous), ouvertes ensuite (dessus) ; remontées ouvertes tout en haut
     for (const it of S.items.slice().sort(ordre)) {
-      if (!it.segments.length || !vis(it)) continue;
+      if (!it.segments.length || !visible(it)) continue;
       const d = it.segments.map(chemin).join(" ");
       const cls = it.kind === "rm" ? "rm f-" + famille(it.type) : "piste";
       const etat = it.etat === "ouverte" ? "" : it.etat === "fermee" ? "ferme" : "inconnu";
@@ -232,13 +247,9 @@
       const halo = mk("path", { d, class: ["halo", cls, etat].join(" ") });
       const tr = mk("path", { d, class: ["trace", cls, etat, it.couleur || ""].join(" ") });
       g.append(halo, tr);
-      // motif du type (cabines, pylônes, perches, pointillés), en gris discret si fermée
       if (it.kind === "rm") g.append(mk("path", { d, class: ["marques", "f-" + famille(it.type), etat].join(" ") }));
       g.dataset.id = it.id;
-      (it.kind === "rm" ? gR : it.etat === "ouverte" ? gP : gF).append(g);
-      const hit = mk("path", { d, class: "hit" });
-      hit.dataset.id = it.id;
-      gH.append(hit);
+      (it.etat !== "ouverte" ? gF : it.kind === "rm" ? gR : gP).append(g);
     }
     appliquerSel();
     placerNoms();
@@ -246,93 +257,57 @@
 
   // ---------- noms des pistes (le long des tracés, labels.js) ----------
   const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-  const ctxMesure = document.createElement("canvas").getContext("2d");
-  const POIDS = { "piste-ouverte": "700 ", "piste-fermee": "500 ", "rm-ouverte": "small-caps 600 ", "rm-fermee": "small-caps 500 " };
-  function mesurer(texte, g, fs) {
-    ctxMesure.font = POIDS[g] + fs + "px " + FONT;
-    return ctxMesure.measureText(texte).width + (g.startsWith("rm") ? texte.length * 0.06 * fs : 0);
-  }
-  /** Recalcule les noms quand le niveau de zoom (par paliers) ou le filtre change. */
   function placerNoms() {
     const gN = $("noms-pistes");
-    if (!gN || !S.items.length || !window.AuronLabels) return;
     const sc = view.fit * view.k;
-    const cle = Math.round(Math.log(sc) / Math.log(1.2)) + "|" + S.ouvertesSeulement;
+    if (!gN || !S.items.length || !sc || !window.AuronLabels?.dessiner) return;
+    // Dimensionner pour le plus petit zoom du palier. On conserve ainsi la
+    // marge des traits et le même placement en zoomant et en dézoomant.
+    const seuil = [0.8, 0.6, 0.5, 0.32, 0.23].find((s) => sc >= s) || 0;
+    const palier = Math.max(seuil, 1.1 ** Math.floor(Math.log(sc) / Math.log(1.1)));
+    const cle = palier + "|" + S.sel;
     if (cle === S.cleLib) return;
     S.cleLib = cle;
-    gN.replaceChildren();
-    const tous = sc >= 0.8, rmOuv = sc >= 0.45, px = sc < 0.3 ? 8.5 : 11.5;
+    const u = 1 / palier, loin = sc < 0.32, px = loin ? 10.5 : 11.5;
     const items = [];
+    const tailleRM = { cabine: 5, siege: 4, teleski: 6, tapis: 2, autre: 2 };
     for (const it of S.items) {
-      const [points] = it.segments;
-      if (!points || (S.ouvertesSeulement && it.etat !== "ouverte")) continue;
-      const ouv = it.etat === "ouverte";
-      if (!ouv && !tous) continue;
-      if (it.kind === "rm" && !rmOuv) continue;
-      items.push({ id: it.id, group: (it.kind === "rm" ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"), points,
-        text: S.nomsPistes[it.id] || titre(it.nom), couleur: it.kind === "rm" ? "rm" : it.couleur });
+      if (!it.segments.length || !visible(it)) continue;
+      const ouv = it.etat === "ouverte", rm = it.kind === "rm";
+      const nom = sc >= 0.23 && (ouv || sc >= 0.8) && (!rm || sc >= 0.5 || S.type === "rm");
+      // Demi-épaisseurs à l'écran, pylônes et surlignage compris (style.css).
+      const rayonRM = rm && tailleRM[famille(it.type)] * (loin || !ouv ? 0.67 : 1);
+      const rayon = it.id === S.sel ? 6.5 : rayonRM || (!ouv ? 1 : loin ? 1.75 : 3);
+      items.push({ id: it.id, group: (rm ? "rm" : "piste") + (ouv ? "-ouverte" : "-fermee"),
+        segments: it.segments, rayon: rayon * u, text: nom ? it.libelle : null, couleur: rm ? "rm" : it.couleur });
     }
-    const u = 1 / sc;
-    const taille = (t) => sc >= 0.3 ? ({ secteur: 13, lieu: 12, sommet: 10.5 }[t] || 0) * u : t === "secteur" ? 8.5 * u : 0;
-    const res = window.AuronLabels.placer(items, {
-      fs: { "piste-ouverte": px * u, "rm-ouverte": (px - 1.5) * u, "piste-fermee": (px - 1.5) * u, "rm-fermee": (px - 2) * u },
-      off: { "piste-ouverte": 4.5 * u, "rm-ouverte": 4 * u, "piste-fermee": 3 * u, "rm-fermee": 3 * u },
-      measure: mesurer,
-      obstacles: window.AuronLabels.obstaclesTexte(S.libelles, taille),
+    window.AuronLabels.dessiner(gN, items, {
+      font: FONT, libelles: S.libelles, largeur: W, hauteur: H, loin, compact: sc < 0.6,
+      fs: { "piste-ouverte": px * u, "rm-ouverte": (px - 1.5) * u, "piste-fermee": (px - 1.5) * u, "rm-fermee": (px - 2) * u,
+        secteur: (loin ? 10 : 13) * u, lieu: loin ? 0 : 12 * u, sommet: loin ? 0 : 10.5 * u },
     });
-    const defs = mk("defs");
-    gN.append(defs);
-    for (const r of res) {
-      if (!r.droit) defs.append(mk("path", { id: "np-" + r.id, d: r.d }));
-      const st = "font-size:" + r.fs.toFixed(2) + "px;stroke-width:" + (r.fs * 0.32).toFixed(2) + "px";
-      // halo dans un <text> séparé, sous le texte : aucun halo ne recouvre une lettre voisine
-      for (const halo of [true, false]) {
-        const t = mk("text", { class: "np np-" + r.group + " np-" + r.couleur + (halo ? " np-halo" : ""), style: st });
-        if (r.droit) {
-          t.setAttribute("x", r.x.toFixed(2)); t.setAttribute("y", (r.y + r.fs * 0.32).toFixed(2));
-          t.setAttribute("transform", "rotate(" + r.angle.toFixed(2) + " " + r.x.toFixed(2) + " " + r.y.toFixed(2) + ")");
-          t.textContent = r.text;
-        } else {
-          const tp = mk("textPath", { href: "#np-" + r.id, startOffset: "50%", dy: (-r.off).toFixed(2) });
-          tp.textContent = r.text;
-          t.append(tp);
-        }
-        gN.append(t);
-      }
-    }
-  }
-  function dessinerLibelles(g) {
-    for (const l of S.libelles) {
-      const t = mk("text", { x: l.x, y: l.y, class: "lib lib-" + l.type });
-      if (l.alt) {
-        const a = mk("tspan", { x: l.x, dy: "0" }); a.textContent = l.texte;
-        const b = mk("tspan", { x: l.x, dy: "1.15em", class: "alt" }); b.textContent = l.alt;
-        t.append(a, b);
-        t.setAttribute("y", l.y - 4);
-      } else t.textContent = l.texte;
-      g.append(t);
-    }
   }
   function mk(t, a) { const e = document.createElementNS(NS, t); for (const k in a || {}) e.setAttribute(k, a[k]); return e; }
   function appliquerSel() {
     document.querySelectorAll("#svg g[data-id]").forEach((g) => g.classList.toggle("sel", g.dataset.id === S.sel));
-    document.querySelectorAll(".lignes li").forEach((li) => li.classList.toggle("actif", li.dataset.id === S.sel));
+    document.querySelectorAll(".lignes button").forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.id === S.sel)));
   }
 
   // ---------- info-bulle ----------
   function infoHTML(it) {
-    const q = [];
     const t = document.createElement("div");
     const l1 = document.createElement("div"); l1.className = "ligne";
-    const nom = document.createElement("strong"); nom.textContent = titre(it.nom);
+    const nom = document.createElement("strong"); nom.textContent = it.libelle;
     const bd = document.createElement("span"); bd.className = "badge " + it.etat; bd.textContent = ETATS[it.etat];
     l1.append(nom, bd);
     const l2 = document.createElement("div"); l2.className = "sous";
     const parts = [];
-    if (it.kind === "piste") parts.push("Piste " + (COULEURS[it.couleur] || it.couleur || "").toLowerCase());
-    else parts.push(NOM_TYPE(it.type));
+    if (it.kind === "piste") parts.push("Piste " + COULEURS[it.couleur].toLowerCase());
+    if (it.kind === "autre") parts.push("Activité");
+    if (it.kind === "rm") parts.push(NOM_TYPE(it.type));
     parts.push("secteur " + it.secteur);
     if (it.kind === "rm" && it.horaires) parts.push("horaires " + it.horaires);
+    if (it.etat === "inconnu" && S.bulletin) parts.push("absente du bulletin");
     if (it.note) parts.push(it.note);
     if (!it.segments.length) parts.push("tracé non disponible sur la carte");
     l2.textContent = parts.join(" · ");
@@ -344,11 +319,12 @@
     const it = S.byId[id];
     const box = $("info");
     if (!it) { box.hidden = true; return; }
-    box.replaceChildren(infoHTML(it));
+    $("detail").replaceChildren(infoHTML(it));
+    $("fermer").hidden = !fixe;
     box.classList.toggle("fixe", !!fixe);
     box.hidden = false;
   }
-  function cacherInfo() { if (!S.sel) $("info").hidden = true; else montrerInfo(S.sel, true); }
+  function cacherInfo() { if (!S.sel) $("info").hidden = true; }
 
   function choisir(id, centrer) {
     S.sel = id === S.sel && !centrer ? null : id;
@@ -357,28 +333,31 @@
       montrerInfo(S.sel, true);
       if (centrer) centrerSur(S.byId[S.sel]);
     } else $("info").hidden = true;
+    placerNoms();
   }
 
   // ---------- liste ----------
   function liste() {
     const el = $("liste");
-    el.innerHTML = "";
+    el.replaceChildren();
+    el.scrollTop = 0;
     let n = 0;
     for (const sec of S.ref.secteurs) {
       const ferme = S.bulletin && S.bulletin.secteurs && S.bulletin.secteurs[sec] === "ferme";
-      const items = S.items.filter((i) => i.secteur === sec && (!S.ouvertesSeulement || i.etat === "ouverte"));
+      const items = S.items.filter((i) => i.secteur === sec && visible(i));
+      if (!items.length) continue;
       const all = S.items.filter((i) => i.secteur === sec);
       const d = document.createElement("details");
       d.className = "secteur" + (ferme ? " ferme" : "");
-      d.open = !ferme && (items.length > 0);
+      d.open = !ferme || !!S.recherche;
       const sm = document.createElement("summary");
       const p = all.filter((i) => i.kind === "piste"), r = all.filter((i) => i.kind === "rm");
       const o = (a) => a.filter((i) => i.etat === "ouverte").length;
-      sm.innerHTML = '<span class="titre"></span><small></small>';
+      sm.innerHTML = '<span class="titre"></span><small></small><svg class="icone" aria-hidden="true"><use href="assets/icons.svg#chevron-down"/></svg>';
       sm.firstChild.textContent = sec + (ferme ? " (secteur fermé)" : "");
-      sm.lastChild.textContent = o(p) + "/" + p.length + " pistes · " + o(r) + "/" + r.length + " remontées";
+      sm.querySelector("small").textContent = !S.bulletin ? "" : o(p) + "/" + p.length + " pistes · " + o(r) + "/" + r.length + " remontées";
       d.append(sm);
-      for (const [lab, kind] of [["Pistes", "piste"], ["Remontées", "rm"]]) {
+      for (const [lab, kind] of [["Pistes", "piste"], ["Remontées", "rm"], ["Autres activités", "autre"]]) {
         const sub = items.filter((i) => i.kind === kind);
         if (!sub.length) continue;
         const h = document.createElement("div"); h.className = "sous-titre"; h.textContent = lab;
@@ -387,30 +366,72 @@
         for (const it of sub) {
           n++;
           const li = document.createElement("li");
-          li.dataset.id = it.id;
-          if (it.etat !== "ouverte") li.classList.add("ferme");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.dataset.id = it.id;
           const dot = document.createElement("i"); dot.className = "dot " + (it.kind === "rm" ? "rm" : it.couleur);
           const nm = document.createElement("span"); nm.className = "nom";
-          nm.textContent = titre(it.nom);
+          nm.textContent = it.libelle;
           const sm2 = document.createElement("small");
           const bits = [];
           if (it.kind === "piste") bits.push(COULEURS[it.couleur]);
-          else bits.push(NOM_TYPE(it.type));
+          if (it.kind === "rm") bits.push(NOM_TYPE(it.type));
           if (it.horaires) bits.push(it.horaires);
+          if (S.bulletin && it.etat === "inconnu") bits.push("Absente du bulletin");
           sm2.textContent = bits.join(" · ");
           if (!it.segments.length) { const s = document.createElement("span"); s.className = "sans"; s.textContent = (bits.length ? " · " : "") + "pas sur la carte"; sm2.append(s); }
           if (bits.length || !it.segments.length) nm.append(sm2);
           const b = document.createElement("span"); b.className = "badge " + it.etat; b.textContent = ETATS[it.etat];
-          li.append(dot, nm, b);
-          li.addEventListener("click", () => { choisir(it.id, true); if (it.segments.length) $("carte").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+          btn.append(dot, nm, b);
+          btn.addEventListener("click", () => {
+            choisir(it.id, true);
+            $("carte").scrollIntoView({ block: "nearest" });
+          });
+          li.append(btn);
           ul.append(li);
         }
         d.append(h, ul);
       }
       el.append(d);
     }
-    $("f-compte").textContent = n + " ligne" + (n > 1 ? "s" : "");
+    $("vide").hidden = n > 0;
+    $("f-compte").textContent = n + " résultat" + (n > 1 ? "s" : "");
     appliquerSel();
+  }
+
+  function brancherFiltres() {
+    const filtre = $("f-ouvertes"), champ = $("recherche");
+    const types = document.querySelectorAll("[data-type]");
+    function filtrer() {
+      filtre.disabled = !S.bulletin;
+      if (filtre.disabled) filtre.checked = false;
+      S.recherche = normaliser(champ.value);
+      S.ouvertesSeulement = filtre.checked;
+      $("effacer").hidden = !champ.value;
+      for (const b of types) b.setAttribute("aria-pressed", String(b.dataset.type === S.type));
+      if (S.sel && !visible(S.byId[S.sel])) { choisir(null); reset(); }
+      cacherInfo();
+      dessiner(); liste();
+    }
+    filtre.onchange = champ.oninput = filtrer;
+    for (const b of types) b.onclick = () => { S.type = b.dataset.type; filtrer(); };
+    $("effacer").onclick = () => { champ.value = ""; filtrer(); champ.focus(); };
+    $("reinitialiser").onclick = () => {
+      filtre.checked = false;
+      S.type = "tout";
+      champ.value = "";
+      filtrer();
+      champ.focus();
+    };
+    const retour = $("retour-carte");
+    new IntersectionObserver(([entree]) => {
+      retour.hidden = entree.isIntersecting || entree.boundingClientRect.top >= 0;
+    }).observe($("cadre-carte"));
+    retour.onclick = () => {
+      $("carte").scrollIntoView({ block: "start" });
+      $("carte").focus({ preventScroll: true });
+    };
+    return filtrer;
   }
 
   // ---------- zoom / déplacement ----------
@@ -418,17 +439,20 @@
     const sc = view.fit * view.k;
     $("scene").style.transform = "translate(" + view.x + "px," + view.y + "px) scale(" + sc + ")";
     $("svg").style.setProperty("--u", String(1 / Math.max(sc, 0.0001)));
-    $("svg").classList.toggle("loin", sc < 0.3);
+    $("svg").classList.toggle("loin", sc < 0.32);
+    $("carte").classList.toggle("zoome", view.k > 1);
+    $("z-moins").disabled = view.k === 1;
+    $("z-plus").disabled = view.k === 8;
     placerNoms();
   }
   function limiter() {
-    const c = $("carte"), cw = c.clientWidth, ch = c.clientHeight, sc = view.fit * view.k;
+    const c = $("fenetre"), cw = c.clientWidth, ch = c.clientHeight, sc = view.fit * view.k;
     const w = W * sc, h = H * sc, m = 60;
     view.x = w <= cw ? (cw - w) / 2 : Math.min(m, Math.max(cw - w - m, view.x));
     view.y = h <= ch ? (ch - h) / 2 : Math.min(m, Math.max(ch - h - m, view.y));
   }
   function reset() {
-    const c = $("carte");
+    const c = $("fenetre");
     view.fit = Math.min(c.clientWidth / W, c.clientHeight / H);
     view.k = 1; view.x = 0; view.y = 0;
     limiter(); appliquerVue();
@@ -446,189 +470,288 @@
     const points = it.segments.flat();
     const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const c = $("carte");
-    const k = Math.min(4, Math.max(1.5, Math.min(c.clientWidth / ((x1 - x0 + 200) * view.fit), c.clientHeight / ((y1 - y0 + 200) * view.fit))));
+    const c = $("fenetre");
+    const hauteur = Math.max(80, c.clientHeight - $("info").offsetHeight - 24);
+    const k = Math.min(5, Math.max(1.2, Math.min(c.clientWidth / ((x1 - x0 + 200) * view.fit), hauteur / ((y1 - y0 + 120) * view.fit))));
     view.k = k;
     const sc = view.fit * k;
     view.x = c.clientWidth / 2 - ((x0 + x1) / 2) * sc;
-    view.y = c.clientHeight / 2 - ((y0 + y1) / 2) * sc;
+    view.y = (c.clientHeight - $("info").offsetHeight) / 2 - ((y0 + y1) / 2) * sc;
     limiter(); appliquerVue();
   }
 
-  function dimensionner() {
-    $("plan").setAttribute("width", W); $("plan").setAttribute("height", H);
-    $("svg").setAttribute("viewBox", "0 0 " + W + " " + H);
+  // Choisir le segment le plus proche, y compris au croisement de plusieurs
+  // pistes. Les grandes zones tactiles ne doivent pas se masquer entre elles.
+  function proche(px, py, rayon) {
+    const sc = view.fit * view.k;
+    const x = (px - view.x) / sc, y = (py - view.y) / sc;
+    let distance = rayon, id = null;
+    for (const it of S.items) {
+      if (!visible(it)) continue;
+      for (const points of it.segments) {
+        for (let j = 1; j < points.length; j++) {
+          const [x0, y0] = points[j - 1], [x1, y1] = points[j];
+          const dx = x1 - x0, dy = y1 - y0;
+          const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+          const d = sc * Math.hypot(x - x0 - dx * t, y - y0 - dy * t) - (it.etat === "ouverte" ? 2 : 0);
+          if (d < distance) { distance = d; id = it.id; }
+        }
+      }
+    }
+    return id;
   }
-  function brancherCarte() {
-    const c = $("carte");
-    const ptrs = new Map();
-    let dernier = null, deplace = 0, pincer = null;
-    const loc = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 
+  function brancherCarte() {
+    const c = $("fenetre"), carte = $("carte");
+    const ptrs = new Map();
+    const loc = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    let deplace = 0;
+    const glisser = (dx, dy) => {
+      view.x += dx; view.y += dy;
+      limiter(); appliquerVue();
+    };
     c.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".zoom-btns, .b-fond")) return;
+      if (e.button !== 0 || ptrs.size >= 2) return;
+      carte.focus({ preventScroll: true });
       c.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, loc(e));
-      deplace = 0; dernier = e.target;
-      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pincer = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
+      deplace = ptrs.size === 1 ? 0 : 99;
+      cacherInfo();
     });
     c.addEventListener("pointermove", (e) => {
       const p = loc(e);
       if (!ptrs.has(e.pointerId)) {
-        if (e.pointerType === "mouse") survol(e);
+        if (e.pointerType === "mouse" && !S.sel) {
+          const id = proche(...p, 8);
+          c.classList.toggle("survol", !!id);
+          if (id) montrerInfo(id, false); else cacherInfo();
+        }
         return;
       }
       const old = ptrs.get(e.pointerId);
       ptrs.set(e.pointerId, p);
-      if (ptrs.size === 2 && pincer) {
+      const dx = p[0] - old[0], dy = p[1] - old[1];
+      if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()];
-        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (pincer.d > 0) zoomAutour((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pincer.d);
-        pincer.d = d; deplace = 99;
-      } else if (ptrs.size === 1) {
-        const dx = p[0] - old[0], dy = p[1] - old[1];
+        const autre = a === p ? b : a;
+        const d = Math.hypot(old[0] - autre[0], old[1] - autre[1]);
+        view.x += dx / 2; view.y += dy / 2;
+        if (d > 0) zoomAutour((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) / d);
+      } else {
         deplace += Math.abs(dx) + Math.abs(dy);
-        if (deplace > 6) { c.classList.add("glisse"); view.x += dx; view.y += dy; limiter(); appliquerVue(); }
+        if (deplace > 6) { c.classList.add("glisse"); glisser(dx, dy); }
       }
     });
     const fin = (e) => {
-      if (!ptrs.has(e.pointerId)) return;
-      ptrs.delete(e.pointerId);
-      if (ptrs.size < 2) pincer = null;
+      if (!ptrs.delete(e.pointerId)) return;
       c.classList.remove("glisse");
-      if (ptrs.size === 0 && deplace <= 6 && e.type === "pointerup") {
-        const id = sousLePointeur(e);
-        if (id) choisir(id); else { S.sel = null; appliquerSel(); $("info").hidden = true; }
+      if (!ptrs.size && deplace <= 6 && e.type === "pointerup") {
+        const souris = e.pointerType === "mouse";
+        const id = proche(...loc(e), souris ? 8 : 18);
+        choisir(id);
+        if (!S.sel) return;
+        if (!souris && view.k < 2) centrerSur(S.byId[S.sel]);
+        // Révéler la ligne correspondante sans déplacer la page sur téléphone.
+        const ligne = $("liste").querySelector('[aria-pressed="true"]');
+        if (ligne && window.matchMedia("(min-width: 901px)").matches && !dialogue.open) {
+          ligne.closest("details").open = true;
+          const liste = $("liste");
+          liste.scrollTop += ligne.getBoundingClientRect().top - liste.getBoundingClientRect().top - liste.clientHeight / 2;
+        }
       }
     };
     c.addEventListener("pointerup", fin);
     c.addEventListener("pointercancel", fin);
-    c.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") cacherInfo(); });
+    c.addEventListener("lostpointercapture", fin);
+    c.addEventListener("pointerleave", cacherInfo);
     c.addEventListener("wheel", (e) => {
+      if (!dialogue.open && view.k === 1 && (e.deltaY > 0 || !carte.matches(":focus-within"))) return;
       e.preventDefault();
-      const [x, y] = loc(e);
-      zoomAutour(x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+      zoomAutour(...loc(e), Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
     }, { passive: false });
-    c.addEventListener("keydown", (e) => {
-      const m = { "+": 1.3, "=": 1.3, "-": 1 / 1.3 }[e.key];
-      if (m) zoomAutour(c.clientWidth / 2, c.clientHeight / 2, m);
-      if (e.key === "0") reset();
+
+    const zoom = (facteur) => zoomAutour(c.clientWidth / 2, c.clientHeight / 2, facteur);
+    const actions = {
+      "+": () => zoom(1.5), "=": () => zoom(1.5), "-": () => zoom(1 / 1.5), "0": () => { choisir(null); reset(); },
+      ArrowUp: () => glisser(0, 60), ArrowDown: () => glisser(0, -60),
+      ArrowLeft: () => glisser(60, 0), ArrowRight: () => glisser(-60, 0),
+    };
+    carte.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && S.sel) { e.preventDefault(); choisir(null); }
+      else if (Object.hasOwn(actions, e.key)) { e.preventDefault(); actions[e.key](); }
     });
-    $("z-plus").onclick = () => zoomAutour(c.clientWidth / 2, c.clientHeight / 2, 1.5);
-    $("z-moins").onclick = () => zoomAutour(c.clientWidth / 2, c.clientHeight / 2, 1 / 1.5);
-    $("z-reset").onclick = reset;
-    window.addEventListener("resize", () => { const k = view.k; const c2 = $("carte"); view.fit = Math.min(c2.clientWidth / W, c2.clientHeight / H); view.k = k; limiter(); appliquerVue(); });
-  }
-  // L'élément visé : le tracé « hit » sous le pointeur (les autres éléments du plan ne captent rien).
-  function sousLePointeur(e) {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return el && el.dataset && el.classList.contains("hit") ? el.dataset.id : null;
-  }
-  function survol(e) {
-    const id = sousLePointeur(e);
-    if (id) montrerInfo(id, false); else cacherInfo();
+    $("z-plus").onclick = actions["+"];
+    $("z-moins").onclick = actions["-"];
+    $("z-reset").onclick = actions["0"];
+    $("fermer").onclick = () => { choisir(null); carte.focus({ preventScroll: true }); };
+
+    // Le même plan est déplacé dans une boîte de dialogue plein écran.
+    // Conserver le centre quand le téléphone pivote ou que la carte est agrandie.
+    const dialogue = $("plein"), agrandir = $("b-plein");
+    function boutonPlein(actif) {
+      agrandir.title = actif ? "Réduire la carte" : "Agrandir la carte";
+      agrandir.setAttribute("aria-label", agrandir.title);
+      agrandir.querySelector("use").setAttribute("href", "assets/icons.svg#" + (actif ? "minimize" : "maximize"));
+      agrandir.focus({ preventScroll: true });
+    }
+    agrandir.onclick = () => {
+      if (dialogue.open) return dialogue.close();
+      dialogue.append(carte);
+      dialogue.showModal();
+      boutonPlein(true);
+      redimensionner();
+      if (view.k === 1 && c.clientHeight > c.clientWidth) zoom(Math.min(2.5, c.clientHeight / (H * view.fit)));
+    };
+    dialogue.onclose = () => { $("cadre-carte").append(carte); boutonPlein(false); };
+    reset();
+    let w = c.clientWidth, h = c.clientHeight;
+    function redimensionner() {
+      if (!c.clientWidth || !c.clientHeight) return;
+      const fit = Math.min(c.clientWidth / W, c.clientHeight / H);
+      view.x = c.clientWidth / 2 + (view.x - w / 2) * fit / view.fit;
+      view.y = c.clientHeight / 2 + (view.y - h / 2) * fit / view.fit;
+      w = c.clientWidth; h = c.clientHeight; view.fit = fit;
+      limiter(); appliquerVue();
+    }
+    new ResizeObserver(redimensionner).observe(c);
   }
 
-  // ---------- fond simplifié / plan officiel ----------
-  function majFond() {
-    const off = S.planOfficiel;
-    $("plan").src = off ? "assets/plan.jpg" : "assets/fond.webp";
-    $("plan").alt = off ? "Plan officiel des pistes d'Auron" : "Relief simplifié du domaine skiable d'Auron";
-    $("b-fond").textContent = off ? "Fond simplifié" : "Plan officiel";
-    $("b-fond").setAttribute("aria-pressed", String(off));
-    $("carte").classList.toggle("plan-off", off);
-    $("cache-legende").hidden = !off;
-  }
-  function brancherFond() {
-    $("plan").hidden = false;
-    $("b-fond").hidden = false;
-    try { S.planOfficiel = localStorage.getItem("auron-fond") === "plan"; } catch (e) { /* ignoré */ }
-    $("b-fond").addEventListener("click", () => {
+  function brancherFond(changement) {
+    const cle = station + "-fond";
+    const bouton = $("b-fond");
+    function afficher() {
+      const off = S.planOfficiel;
+      const plan = $("plan");
+      const domaine = isola ? "isola" : "auron";
+      plan.className = off ? "" : "relief " + domaine;
+      plan.src = off ? (isola ? "assets/isola/plan.webp" : "assets/plan.jpg") : "assets/fond-" + domaine + ".webp";
+      plan.alt = (off ? "Plan officiel · " : "Relief du domaine · ") + nomStation;
+      bouton.querySelector("span").textContent = off ? "Fond simplifié" : "Plan officiel";
+      $("carte").classList.toggle("plan-off", off);
+    }
+    try { S.planOfficiel = localStorage.getItem(cle) === "plan"; } catch { /* Facultatif. */ }
+    bouton.onclick = () => {
       S.planOfficiel = !S.planOfficiel;
-      try { localStorage.setItem("auron-fond", S.planOfficiel ? "plan" : "simple"); } catch (e) { /* ignoré */ }
-      majFond();
-    });
-    majFond();
+      try { localStorage.setItem(cle, S.planOfficiel ? "plan" : "simple"); } catch { /* Facultatif. */ }
+      afficher();
+      changement();
+    };
+    afficher();
   }
 
-  // ---------- bouton « Mettre à jour » : relance la collecte sur le serveur, comme le timer ----------
-  function brancherMaj() {
-    const b = $("b-maj"), msg = $("maj-etat");
-    const dire = (t) => { msg.textContent = t; msg.hidden = !t; };
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      b.textContent = "↻ Mise à jour…";
-      dire("Lecture du bulletin officiel en cours, ça prend quelques secondes.");
+  function brancherMaj(actualiser) {
+    const bouton = $("b-maj"), msg = $("maj-etat");
+    bouton.hidden = demo;
+    bouton.onclick = async () => {
+      bouton.disabled = true;
+      msg.hidden = false;
+      msg.textContent = "Lecture du bulletin en cours…";
       try {
         const r = await fetch("api/maj/" + station, { method: "POST", cache: "no-store" });
-        const j = await r.json().catch(() => ({}));
-        if (r.ok && j.ok) { dire("Bulletin mis à jour, rechargement…"); setTimeout(() => location.reload(), 600); return; }
-        dire(j.message || j.erreur || "La mise à jour a échoué, réessayez plus tard.");
-      } catch (e) {
-        dire("Serveur de mise à jour injoignable.");
+        const resultat = await r.json().catch(() => ({}));
+        if (r.ok && resultat.ok || r.status === 429) await actualiser();
+        if ([404, 405, 501].includes(r.status)) {
+          // Hébergement statique ou aperçu local sans serveur de collecte.
+          await actualiser();
+          msg.textContent = "Dernier bulletin disponible relu.";
+        } else msg.textContent = resultat.message || resultat.erreur || "Échec de la mise à jour.";
+      } catch {
+        msg.textContent = "Serveur de mise à jour injoignable.";
+      } finally {
+        bouton.disabled = false;
       }
-      b.disabled = false;
-      b.textContent = "↻ Mettre à jour";
-    });
+    };
   }
 
-  // ---------- démarrage ----------
   async function init() {
-    document.title = "Pistes ouvertes à " + nomStation + " aujourd'hui";
-    brancherMaj();
+    document.title = nomStation + " · Carte des pistes | SlopeTracker";
     $("nom-station").textContent = nomStation;
-    document.querySelectorAll(".stations a").forEach((a) => {
-      if (a.dataset.station === station) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
+    document.querySelector('[data-station="' + station + '"]').setAttribute("aria-current", "page");
     document.querySelectorAll("[data-pour-station]").forEach((el) => { el.hidden = el.dataset.pourStation !== station; });
-    const [cfg, bu] = await Promise.all([getJSON(donnees + "saison.json").catch(() => null), chargerBulletin()]);
-    const saison = lireSaison(cfg);
-    const reel = !bu.exemple && bu.b && !bu.b.exemple ? bu.b : null;
-    if (apercuHorsSaison || horsSaison(saison.etat, aujourdhuiParis(), reel && reel.date_bulletin)) {
-      ecranHorsSaison(saison, reel);
-      return;
-    }
-    dimensionner();
-    brancherCarte();
     if (isola) {
-      // Isola : le plan officiel est le seul fond (il porte déjà les noms des pistes et des sommets)
-      $("carte").classList.add("isola", "plan-off");
-      $("plan").src = "assets/isola/plan.webp";
-      $("plan").alt = "Plan officiel des pistes d'Isola 2000";
-      $("plan").hidden = false;
-      $("plan").addEventListener("load", reset);
-    } else {
-      $("plan").addEventListener("load", reset);
-      brancherFond();
+      document.body.classList.add("isola");
+      $("source").href = "https://isola2000.com/bulletin-pistes/";
     }
-    reset();
-    const filtre = $("f-ouvertes");
-    filtre.addEventListener("change", () => {
-      S.ouvertesSeulement = filtre.checked;
-      if (S.ouvertesSeulement && S.byId[S.sel]?.etat !== "ouverte") {
-        S.sel = null;
-        $("info").hidden = true;
-      }
-      dessiner(); liste();
-    });
+    $("officiel").href = $("verifier").href = $("source").href;
+    $("credit").href = isola ? "https://isola2000.com/domaine-skiable/" : "https://hiver.auron.com/domaine-skiable/#planpistes";
+    $("credit").textContent = "Station " + (isola ? "d’Isola 2000" : "d’Auron") + " / SEM des Cimes du Mercantour";
+    if (isola) $("credit").textContent = "Isola 2000 · Les Stations Nice Côte d’Azur";
+    $("scene").style.width = W + "px";
+    $("scene").style.height = H + "px";
+    $("svg").setAttribute("viewBox", "0 0 " + W + " " + H);
     try {
-      const [ref, tr, labs, noms] = await Promise.all([
-        getJSON(donnees + "reference.json"), getJSON(donnees + "traces.json"),
-        getJSON(donnees + "libelles.json").catch(() => ({})),
-        isola ? {} : getJSON(donnees + "libelles-pistes.json").catch(() => ({})),
+      const lire = (f) => getJSON(donnees + f);
+      const [ref, tr, labs, noms, relief, cfg] = await Promise.all([
+        lire("reference.json"), lire("traces.json"), lire("libelles.json").catch(() => ({})),
+        isola ? {} : lire("libelles-pistes.json").catch(() => ({})),
+        isola ? lire("traces-relief.json") : null, lire("saison.json").catch(() => null),
       ]);
-      S.ref = ref; S.bulletin = bu.b;
+      S.ref = ref;
       S.libelles = labs.libelles || [];
       S.nomsPistes = noms;
-      S.ouvertesSeulement = filtre.checked;
-      construire(ref, tr, bu.b);
-      entete(bu.b, bu.exemple);
-      dessiner(); liste();
-      filtre.disabled = false;
+      const filtrer = brancherFiltres();
+      const saison = lireSaison(cfg);
+      let dernier, enCours = false, dateChoisie = null;
+      function afficher() {
+        if (!dernier) return;
+        const jour = aujourdhuiParis();
+        const actuel = dernier.b?.date_bulletin === jour;
+        const prevision = !!dernier.demain && (!actuel || dateChoisie === dernier.demain.date_bulletin);
+        const bu = prevision ? { b: dernier.demain, prevision } : dernier;
+        $("b-jour").hidden = !dernier.demain || !actuel;
+        $("b-jour").textContent = prevision ? "Aujourd’hui" : "Demain";
+        S.bulletin = bu.b;
+        construire(ref, S.planOfficiel || !isola ? tr : relief, bu.b);
+        entete(bu);
+        filtrer();
+        if (S.sel) montrerInfo(S.sel, true);
+      }
+      $("b-jour").onclick = () => {
+        dateChoisie = S.bulletin === dernier.demain ? null : dernier.demain.date_bulletin;
+        afficher();
+      };
+      brancherFond(afficher);
+      brancherCarte();
+      brancherMaj(actualiser);
+      // Conserver filtres, sélection et cadrage lors d'une actualisation.
+      async function actualiser() {
+        if (enCours || (demo && dernier)) return;
+        const jour = aujourdhuiParis();
+        enCours = true;
+        try {
+          const bu = await window.chargerBulletin({ station, ref, jour, lire, stockage: () => localStorage, demo,
+            lendemain: heureParis() >= HEURE_BULLETIN_LENDEMAIN ? lendemain(jour) : null });
+          if (params.get("hors-saison") === "1" || (!demo && horsSaison(saison.etat, jour, bu.b?.date_bulletin))) {
+            ecranHorsSaison(saison, bu.b);
+            return;
+          }
+          document.body.classList.remove("hs-actif");
+          $("hors-saison").hidden = true;
+          if (!bu.b && dernier?.b) {
+            bu.b = dernier.b;
+            bu.sauvegarde = true;
+          }
+          if (dernier?.jour === jour && bu.b?.date_bulletin === dernier.b?.date_bulletin &&
+              bu.b?.recupere_le === dernier.b?.recupere_le && bu.sauvegarde === dernier.sauvegarde &&
+              bu.demain?.recupere_le === dernier.demain?.recupere_le) return;
+          dernier = { ...bu, jour };
+          afficher();
+        } finally {
+          enCours = false;
+        }
+      }
+      await actualiser();
+      const verifier = () => { if (!document.hidden) actualiser(); };
+      window.addEventListener("online", verifier);
+      document.addEventListener("visibilitychange", verifier);
+      // Au premier démarrage, la collecte locale peut encore être en cours.
+      if (!demo && dernier?.b?.date_bulletin !== aujourdhuiParis()) setTimeout(verifier, 15000);
+      setInterval(verifier, 5 * 60 * 1000);
     } catch (err) {
+      console.error(err);
       $("date-bulletin").textContent = "Erreur de chargement";
-      $("alerte").hidden = false; $("alerte").classList.add("erreur"); $("alerte").textContent = String(err.message || err);
+      $("alerte").hidden = false;
+      $("message").textContent = "Chargement impossible. Vérifiez votre connexion et rechargez la page.";
     }
   }
   init();

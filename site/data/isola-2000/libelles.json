@@ -1,1 +1,16 @@
-{"libelles": []}
+{
+  "libelles": [
+    {"type": "secteur", "texte": "LOMBARDE", "x": 257, "y": 354},
+    {"type": "secteur", "texte": "PÉLEVOS", "x": 742, "y": 163},
+    {"type": "secteur", "texte": "SAINT SAUVEUR", "x": 1316, "y": 212},
+    {"type": "lieu", "texte": "Isola 2000", "x": 580, "y": 560},
+    {"type": "sommet", "texte": "Col de la Lombarde", "x": 402, "y": 936, "alt": "2 350 m"},
+    {"type": "sommet", "texte": "Tête de Combe Grosse", "x": 183, "y": 245, "alt": "2 795 m"},
+    {"type": "sommet", "texte": "Tête Mercière", "x": 520, "y": 133, "alt": "2 491 m"},
+    {"type": "sommet", "texte": "Tête de Pélevos", "x": 996, "y": 170, "alt": "2 455 m"},
+    {"type": "sommet", "texte": "Mont Saint-Sauveur", "x": 1309, "y": 91, "alt": "2 711 m"},
+    {"type": "sommet", "texte": "Cime de Sistron", "x": 1558, "y": 154, "alt": "2 603 m"},
+    {"type": "sommet", "texte": "Cime de Merlier", "x": 1725, "y": 278, "alt": "2 575 m"},
+    {"type": "sommet", "texte": "Cime de Méné", "x": 1852, "y": 410, "alt": "2 477 m"}
+  ]
+}

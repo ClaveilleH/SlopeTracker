@@ -1,0 +1,13 @@
+/* Même rendu pour les deux stations et pour la carte du jour. Le cadrage
+   est appliqué aux dimensions du plan avant le zoom de la scène entière. */
+img.relief {
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: .74;
+  filter: saturate(.52);
+}
+/* Panorama de 2056 × 1619 calé sur les repères du plan 2048 × 1448. */
+img.relief.auron {
+  object-fit: none;
+  object-position: -12px -167px;
+}
